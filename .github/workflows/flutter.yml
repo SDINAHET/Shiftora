@@ -64,7 +64,18 @@ jobs:
           PYCODE
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter test
+      - run: flutter test --coverage
+      - name: Summarize line coverage
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          lines=Path('coverage/lcov.info').read_text().splitlines()
+          total=sum(int(s.split(':')[1]) for s in lines if s.startswith('LF:'))
+          hit=sum(int(s.split(':')[1]) for s in lines if s.startswith('LH:'))
+          summary=f'Flutter/Dart line coverage: {hit}/{total} ({hit/total*100:.1f}%)' if total else 'No coverage data'
+          print(summary)
+          Path('coverage-summary.txt').write_text(summary+'\n')
+          PYCODE
       - name: Build debug APK (no release signing)
         run: flutter build apk --debug --target-platform android-arm64
       - name: Verify APK signature
@@ -81,5 +92,7 @@ jobs:
           path: |
             shiftora-v0.7.0-arm64-debug.apk
             SHA256SUMS.txt
+            coverage-summary.txt
+            coverage/lcov.info
           if-no-files-found: error
           retention-days: 7

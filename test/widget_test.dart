@@ -99,7 +99,7 @@ void main() {
     expect(prefs.getString('shiftora.currency'),'GBP');
     await tester.tap(find.text('Animations'));await tester.pumpAndSettle();
     expect(prefs.getBool('shiftora.motion'),false);
-    await tester.pageBack();await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));await tester.pumpAndSettle();
     expect(find.text('Your day'),findsOneWidget);
     for(final tab in ['Schedule','Hours','Earnings','Contracts','Home']){
       await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text(tab)));
@@ -113,8 +113,34 @@ void main() {
     await tester.tap(find.text('Language'));await tester.pumpAndSettle();
     await tester.tap(find.text('Español'));await tester.pumpAndSettle();
     expect(prefs.getString('shiftora.language'),'es');
-    await tester.pageBack();await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));await tester.pumpAndSettle();
     expect(find.text('Tu jornada'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('create a contract, reopen it, navigate calendar month and week',(tester)async{
+    size(tester);
+    SharedPreferences.setMockInitialValues({'shiftora.language':'fr'});
+    final prefs=await SharedPreferences.getInstance();
+    await tester.pumpWidget(Shiftora(prefs:prefs));await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text('Contrats')));await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter un contrat'));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first,'Mission test');
+    await tester.enterText(find.byType(TextField).last,'Agence test');
+    await tester.ensureVisible(find.text('Enregistrer le contrat'));
+    await tester.tap(find.text('Enregistrer le contrat'));await tester.pumpAndSettle();
+    expect(find.text('Mission test'),findsOneWidget);
+    expect(prefs.getString('shiftora.v2'),contains('Mission test'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(Shiftora(prefs:prefs));await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text('Contrats')));await tester.pumpAndSettle();
+    expect(find.text('Mission test'),findsOneWidget);
+    await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text('Planning')));await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mois suivant'));await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mois précédent'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Semaine'));await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Semaine suivante'));await tester.pumpAndSettle();
     expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox());
   });
