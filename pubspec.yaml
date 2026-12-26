@@ -1,7 +1,7 @@
 name: shiftora
 description: Calendrier de travail local-first.
 publish_to: none
-version: 0.6.0+6
+version: 0.7.0+7
 environment:
   sdk: '>=3.4.0 <4.0.0'
 dependencies:
@@ -10,6 +10,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   shared_preferences: ^2.3.2
+  intl: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

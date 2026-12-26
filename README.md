@@ -63,3 +63,6 @@ Accueil compact : rémunération projetée, montant réel, heures, dernier mois,
 ## Bêta 0.6 – Identité Shiftora
 
 Identité originale Shiftora : deux bandes imbriquées représentent les rotations de travail. Icône Android adaptative, marque identique dans l'application. Thème clair, sombre ou système, mémorisé localement. Accueil à cartes regroupées, semaine interactive et accès direct au planning; données et fonctionnalités 0.5 conservées. Aucune publicité ni abonnement actif.
+
+## Bêta 0.7 – International
+FR / EN / ES, sélection explicite ou langue système. Paramètres centralisés : thème, langue, début de semaine, devise (avant les premiers relevés), animations, réglages par défaut et sauvegarde. Calendrier avec jours adjacents, indicateurs prévus/réels et balayage. Transitions courtes désactivables. La devise est unique par profil et n'effectue aucune conversion; les archives d'une autre devise sont refusées. Les calculs restent indicatifs; aucune fiscalité ou règle de droit du travail par pays, et OCR de dates principalement français.

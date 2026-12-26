@@ -6,19 +6,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'shift.dart';
+import 'i18n.dart';
+import 'preferences.dart';
 import 'contract.dart';
 import 'contracts_ui.dart';
 import 'brand.dart';
 
 const brand = Color(0xff24675e);
-const months = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
-const weekdays = ['L','M','M','J','V','S','D'];
 
-String kindLabel(ShiftKind kind) => switch (kind) {
-  ShiftKind.morning => 'Matin',
-  ShiftKind.evening => 'Après-midi',
-  ShiftKind.night => 'Nuit',
-  ShiftKind.other => 'Autre',
+String kindLabel(BuildContext context,ShiftKind kind) => switch (kind) {
+  ShiftKind.morning => tr(context,"Matin"),
+  ShiftKind.evening => tr(context,"Après-midi"),
+  ShiftKind.night => tr(context,"Nuit"),
+  ShiftKind.other => tr(context,"Autre"),
 };
 
 Color kindColor(ShiftKind kind) => switch (kind) {
@@ -42,9 +42,18 @@ class Shiftora extends StatefulWidget {
 }
 class _ShiftoraState extends State<Shiftora>{
   late ThemeMode appearance;
+  late String language,currency;
+  late int weekStart;
+  late bool motion;
   @override
   void initState(){
     super.initState();
+    language=widget.prefs.getString('shiftora.language')??'system';
+    if(!['system','fr','en','es'].contains(language))language='system';
+    currency=widget.prefs.getString('shiftora.currency')??'EUR';
+    if(!currencies.contains(currency))currency='EUR';
+    weekStart=widget.prefs.getInt('shiftora.weekStart')==7?7:1;
+    motion=widget.prefs.getBool('shiftora.motion')??true;
     appearance=ThemeMode.values.where((m)=>m.name==widget.prefs.getString('shiftora.theme')).firstOrNull??ThemeMode.system;
   }
   Future<void> setAppearance(ThemeMode mode)async{
@@ -52,6 +61,11 @@ class _ShiftoraState extends State<Shiftora>{
     setState(()=>appearance=mode);
     await widget.prefs.setString('shiftora.theme',mode.name);
   }
+
+  void setLanguage(String value){setState(()=>language=value);widget.prefs.setString('shiftora.language',value);}
+  void setCurrency(String value){setState(()=>currency=value);widget.prefs.setString('shiftora.currency',value);}
+  void setWeekStart(int value){setState(()=>weekStart=value);widget.prefs.setInt('shiftora.weekStart',value);}
+  void setMotion(bool value){setState(()=>motion=value);widget.prefs.setBool('shiftora.motion',value);}
 
   ThemeData theme(Brightness brightness) {
     final dark=brightness==Brightness.dark;
@@ -62,7 +76,7 @@ class _ShiftoraState extends State<Shiftora>{
       appBarTheme: AppBarTheme(backgroundColor:dark?const Color(0xff111c20):const Color(0xfff3f5f6),surfaceTintColor:Colors.transparent,elevation:0,toolbarHeight:52),
       cardTheme: CardThemeData(color:dark?const Color(0xff1d2b30):Colors.white,elevation:0,margin:EdgeInsets.zero,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15))),
       inputDecorationTheme: InputDecorationTheme(filled:true,contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:12),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none)),
-      navigationBarTheme: NavigationBarThemeData(height:68,backgroundColor:dark?const Color(0xff1d2b30):Colors.white,indicatorColor:colors.secondaryContainer,indicatorShape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),labelTextStyle:WidgetStateProperty.all(const TextStyle(fontSize:11,fontWeight:FontWeight.w600))),
+      navigationBarTheme: NavigationBarThemeData(height:68,backgroundColor:dark?const Color(0xff1d2b30):Colors.white,indicatorColor:colors.secondaryContainer,indicatorShape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),labelTextStyle:WidgetStateProperty.all(const TextStyle(fontSize:10.5,fontWeight:FontWeight.w600))),
       dividerTheme: DividerThemeData(color:colors.outlineVariant.withValues(alpha:.5),space:16),
     );
   }
@@ -71,8 +85,9 @@ class _ShiftoraState extends State<Shiftora>{
   Widget build(BuildContext context) => MaterialApp(
     title: 'Shiftora',
     debugShowCheckedModeBanner: false,
-    locale: const Locale('fr'),
-    supportedLocales: const [Locale('fr')],
+    locale: language=='system'?null:Locale(language),
+    supportedLocales: const [Locale('fr'),Locale('en'),Locale('es')],
+    builder:(context,child)=>DisplayPreferences(language:language,currency:currency,weekStart:weekStart,motion:motion,appearance:appearance,setLanguage:setLanguage,setCurrency:setCurrency,setWeekStart:setWeekStart,setMotion:setMotion,setAppearance:setAppearance,child:child??const SizedBox()),
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: theme(Brightness.light),
     darkTheme: theme(Brightness.dark),
@@ -91,6 +106,9 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObserver {
+  List<String> get months=>[tr(context,"Janvier"),tr(context,"Février"),tr(context,"Mars"),tr(context,"Avril"),tr(context,"Mai"),tr(context,"Juin"),tr(context,"Juillet"),tr(context,"Août"),tr(context,"Septembre"),tr(context,"Octobre"),tr(context,"Novembre"),tr(context,"Décembre")];
+  List<String> get weekdays=>[tr(context,"Lun"),tr(context,"Mar"),tr(context,"Mer"),tr(context,"Jeu"),tr(context,"Ven"),tr(context,"Sam"),tr(context,"Dim")];
+  int get weekStart=>DisplayPreferences.maybeOf(context)?.weekStart??1;
   late List<Shift> shifts;
   List<WorkContract> contracts=[];
   DateTime selected = DateTime.now();
@@ -159,7 +177,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       if (mounted) setState(() { shifts = next; activeStart = nextClock; contracts=nextContracts??contracts; });
       return true;
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Impossible de sauvegarder. Réessayez.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(context,"Impossible de sauvegarder. Réessayez."))));
       return false;
     } finally {
       if (mounted) setState(() => saving = false);
@@ -170,8 +188,9 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   List<Shift> get inMonth => shifts.where((s) => s.day.year == month.year && s.day.month == month.month).toList();
 
   void moveMonth(int step) => setState(() {
-    month = DateTime(month.year, month.month + step);
-    selected = month;
+    final target=DateTime(month.year,month.month+step);
+    if(target.year<2000||target.year>2100)return;
+    month=target;selected=DateTime(month.year,month.month,selected.day.clamp(1,DateUtils.getDaysInMonth(month.year,month.month)).toInt());
   });
 
   Future<void> edit([Shift? current]) async {
@@ -186,11 +205,11 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
 
   Future<void> delete(Shift shift) async {
     final ok = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-      title: const Text('Supprimer ce poste ?'),
-      content: const Text('Le poste sera retiré du calendrier local.'),
+      title: Text(tr(context,"Supprimer ce poste ?")),
+      content: Text(tr(context,"Le poste sera retiré du calendrier local.")),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Supprimer')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr(context,"Annuler"))),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr(context,"Supprimer"))),
       ],
     ));
     if (ok == true) await persist(shifts.where((s) => s.id != shift.id).toList());
@@ -200,18 +219,18 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Pay payOf(Shift s)=>estimatePay(s,contractOf(s));
   Pay total(Iterable<Shift> entries)=>entries.fold(const Pay(),(p,s)=>p+payOf(s));
   String payCsv(List<Shift> entries)=>[
-    'Date;Source;Début;Fin;Minutes payées;Base;Nuit;Froid;Brut;Panier',
-    for(final s in entries) '${dateKey(s.day)};${s.recorded?"Réel":"Prévu"};${clock(s.start)};${clock(s.end)};${s.paidMinutes};${euros(payOf(s).base)};${euros(payOf(s).night)};${euros(payOf(s).cold)};${euros(payOf(s).gross)};${euros(payOf(s).meal)}',
+    tr(context,"Date;Source;Début;Fin;Minutes payées;Base;Nuit;Froid;Brut;Panier"),
+    for(final s in entries) '${dateKey(s.day)};${s.recorded?tr(context,"Réel"):tr(context,"Prévu")};${clock(s.start)};${clock(s.end)};${s.paidMinutes};${money(context,payOf(s).base)};${money(context,payOf(s).night)};${money(context,payOf(s).cold)};${money(context,payOf(s).gross)};${money(context,payOf(s).meal)}',
   ].join('\n');
-  Widget payDetails(Pay p)=>Padding(padding:const EdgeInsets.all(8),child:Text('Base : ${euros(p.base)} · Nuit : ${euros(p.night)} · Froid : ${euros(p.cold)}\nPaniers séparés : ${euros(p.meal)}'));
+  Widget payDetails(Pay p)=>Padding(padding:const EdgeInsets.all(8),child:Text(tr(context,"Base : {0} · Nuit : {1} · Froid : {2}\nPaniers séparés : {3}",[money(context,p.base),money(context,p.night),money(context,p.cold),money(context,p.meal)])));
   Widget salaryCard(DateTime period){
     final actual=total(shifts.where((s)=>s.recorded&&s.day.year==period.year&&s.day.month==period.month));
     final forecast=total(forecastShifts(shifts,period));
     return Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('${months[period.month-1]} ${period.year}',style:Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height:8),Text(euros(forecast.gross),style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.bold)),
-      const Text('Brut projeté (réel + planning non remplacé)'),
-      Text('Réel saisi : ${euros(actual.gross)} · ${hours(actual.minutes)}'),
+      const SizedBox(height:8),Text(money(context,forecast.gross),style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.bold)),
+      Text(tr(context,"Brut projeté (réel + planning non remplacé)")),
+      Text(tr(context,"Réel saisi : {0} · {1}",[money(context,actual.gross),hours(actual.minutes)])),
       payDetails(forecast),
     ])));
   }
@@ -222,10 +241,10 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     if(target.isBefore(now)){period=DateTime(period.year,period.month+1);target=c.paymentDate(period);}
     if(c.end!=null&&period.isAfter(DateTime(c.end!.year,c.end!.month)))return const SizedBox.shrink();
     return Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('Prochaine paie · ${c.name}',style:Theme.of(context).textTheme.titleMedium),
-      Text('${dateKey(target)} à ${clock(minutesOf(target))} · indicative'),
+      Text(tr(context,"Prochaine paie · {0}",[c.name]),style:Theme.of(context).textTheme.titleMedium),
+      Text(tr(context,"{0} à {1} · indicative",[dateKey(target),clock(minutesOf(target))])),
       PayCountdown(key:ValueKey(target),target:target),
-      Text('Brut projeté : ${euros(total(forecastShifts(shifts,period).where((s)=>s.contractId==c.id)).gross)}'),
+      Text(tr(context,"Brut projeté : {0}",[money(context,total(forecastShifts(shifts,period).where((s)=>s.contractId==c.id)).gross)])),
     ])));
   }
   Future<void> editContract([WorkContract? current]) async {
@@ -235,21 +254,21 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Future<void> generateContract(WorkContract c)async{
     final from=await showDatePicker(context:context,initialDate:c.start,firstDate:DateTime(2000),lastDate:DateTime(2100,12,31));
     if(!mounted||from==null)return;
-    final days=await showDialog<int>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('Durée du planning'),children:[for(final n in [30,60,90,180,365])SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,n),child:Text('$n jours'))]));
+    final days=await showDialog<int>(context:context,builder:(ctx)=>SimpleDialog(title:Text(tr(context,"Durée du planning")),children:[for(final n in [30,60,90,180,365])SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,n),child:Text(tr(context,"{0} jours",[n])))]));
     if(days==null||!mounted)return;
     final proposed=planContract(c,from,days,shifts);
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text('${proposed.length} postes à ajouter'),content:const Text('Les postes existants restent inchangés. Le planning généré reste modifiable.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Annuler')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmer'))]));
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr(context,"{0} postes à ajouter",[proposed.length])),content:Text(tr(context,"Les postes existants restent inchangés. Le planning généré reste modifiable.")),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr(context,"Annuler"))),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr(context,"Confirmer")))]));
     if(ok==true&&mounted&&proposed.isNotEmpty)await persist([...shifts,...proposed]);
   }
   Widget contractsPage()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    Text('Mes contrats',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),
-    const Text('Bêta gratuite · aucun abonnement ni compte requis.'),
-    const SizedBox(height:12),FilledButton.icon(onPressed:saving||loadFailed?null:()=>editContract(),icon:const Icon(Icons.add),label:const Text('Ajouter un contrat')),
-    if(contracts.isEmpty)const Padding(padding:EdgeInsets.all(16),child:Text('Ajoutez votre mission ou votre contrat pour préparer le planning et calculer la rémunération.')),
+    Text(tr(context,"Mes contrats"),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),
+    Text(tr(context,"Bêta gratuite · aucun abonnement ni compte requis.")),
+    const SizedBox(height:12),FilledButton.icon(onPressed:saving||loadFailed?null:()=>editContract(),icon:const Icon(Icons.add),label:Text(tr(context,"Ajouter un contrat"))),
+    if(contracts.isEmpty)Padding(padding:EdgeInsets.all(16),child:Text(tr(context,"Ajoutez votre mission ou votre contrat pour préparer le planning et calculer la rémunération."))),
     for(final c in contracts)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text(c.name,style:Theme.of(context).textTheme.titleLarge),Text(c.employer),Text('${dateKey(c.start)} → ${c.end==null?"Sans fin":dateKey(c.end!)}'),Text(patternLabel(c.pattern)),Text('${euros(c.rateOn(DateTime.now()))}/h · ${c.rates.length} taux'),
-      OutlinedButton.icon(onPressed:saving||loadFailed?null:()=>editContract(c),icon:const Icon(Icons.edit),label:const Text('Modifier / augmenter le taux')),
-      FilledButton.tonalIcon(onPressed:saving||loadFailed?null:()=>generateContract(c),icon:const Icon(Icons.calendar_month),label:const Text('Générer le planning')),
+      Text(c.name,style:Theme.of(context).textTheme.titleLarge),Text(c.employer),Text('${dateKey(c.start)} → ${c.end==null?tr(context,"Sans fin"):dateKey(c.end!)}'),Text(tr(context,patternLabel(c.pattern))),Text(tr(context,"{0}/h · {1} taux",[money(context,c.rateOn(DateTime.now())),c.rates.length])),
+      OutlinedButton.icon(onPressed:saving||loadFailed?null:()=>editContract(c),icon:const Icon(Icons.edit),label:Text(tr(context,"Modifier / augmenter le taux"))),
+      FilledButton.tonalIcon(onPressed:saving||loadFailed?null:()=>generateContract(c),icon:const Icon(Icons.calendar_month),label:Text(tr(context,"Générer le planning"))),
     ]))),
   ]);
 
@@ -258,9 +277,9 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     final minutes = source.fold<int>(0, (v,s) => v + s.paidMinutes);
     final gross = source.fold<int>(0, (v,s) => v + payOf(s).gross);
     return Row(children: [
-      Expanded(child: metric(recorded ? 'Heures pointées' : 'Heures prévues', hours(minutes), Icons.schedule)),
+      Expanded(child: metric(recorded ? tr(context,"Heures pointées") : tr(context,"Heures prévues"), hours(minutes), Icons.schedule)),
       const SizedBox(width: 8),
-      Expanded(child: metric('Brut estimé', euros(gross), Icons.account_balance_wallet_outlined)),
+      Expanded(child: metric(tr(context,"Brut estimé"), money(context,gross), Icons.account_balance_wallet_outlined)),
     ]);
   }
 
@@ -277,7 +296,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
 
   Widget calendar() {
     final start = DateTime(month.year, month.month);
-    final offset = start.weekday - 1;
+    final offset = weekOffset(start,weekStart);
     final days = DateUtils.getDaysInMonth(month.year, month.month);
     final count = ((offset + days + 6) ~/ 7) * 7;
     final grouped=<String,List<Shift>>{};
@@ -285,28 +304,28 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     final theme = Theme.of(context);
     return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
       Row(children: [
-        IconButton(onPressed: () => moveMonth(-1), tooltip: 'Mois précédent', icon: const Icon(Icons.chevron_left)),
+        IconButton(onPressed: () => moveMonth(-1), tooltip: tr(context,"Mois précédent"), icon: const Icon(Icons.chevron_left)),
         Expanded(child: Text('${months[month.month - 1]} ${month.year}', textAlign: TextAlign.center, style: theme.textTheme.titleLarge)),
-        IconButton(onPressed: () => moveMonth(1), tooltip: 'Mois suivant', icon: const Icon(Icons.chevron_right)),
+        IconButton(onPressed: () => moveMonth(1), tooltip: tr(context,"Mois suivant"), icon: const Icon(Icons.chevron_right)),
       ]),
-      Row(children: weekdays.map((d) => Expanded(child: Center(child: Text(d)))).toList()),
+      Row(children: List.generate(7,(i)=>Expanded(child:Center(child:Text(weekdays[(i+weekStart-1)%7],style:Theme.of(context).textTheme.labelSmall))))),
       const SizedBox(height: 8),
       GridView.builder(
         shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: count,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, crossAxisSpacing: 3, mainAxisSpacing: 3, childAspectRatio: 1.18),
         itemBuilder: (context,index) {
           final n = index - offset + 1;
-          if (n < 1 || n > days) return const SizedBox.shrink();
           final d = DateTime(month.year, month.month, n);
-          final events = grouped[dateKey(d)] ?? const <Shift>[];
+          final outside=n<1||n>days;
+          final events = outside?onDay(d):grouped[dateKey(d)] ?? const <Shift>[];
           final today = dateKey(d)==dateKey(DateTime.now());
           final active = dateKey(d) == dateKey(selected);
-          return Semantics(button: true, selected: active, label: '$n ${months[month.month - 1]}, ${events.length} postes',
-            child: InkWell(borderRadius: BorderRadius.circular(9), onTap: () => setState(() => selected = d),
-              child: Ink(decoration: BoxDecoration(color: active ? theme.colorScheme.primary : theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(9), border:today&&!active?Border.all(color:theme.colorScheme.primary,width:1.6):null),
+          return Semantics(button: true, selected: active, label: tr(context,"{0} {1}, {2} postes",[d.day,months[d.month - 1],events.length]),
+            child: InkWell(borderRadius: BorderRadius.circular(9), onTap: () => setState(() {selected = d;if(outside)month=DateTime(d.year,d.month);}),
+              child: Ink(decoration: BoxDecoration(color: active ? theme.colorScheme.primary : outside?Colors.transparent:theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(9), border:today&&!active?Border.all(color:theme.colorScheme.primary,width:1.6):null),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text('$n', style: TextStyle(color: active ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface)),
-                  if(events.isNotEmpty) Row(mainAxisAlignment:MainAxisAlignment.center,children:[for(final s in events.take(3)) Padding(padding:const EdgeInsets.symmetric(horizontal:1),child:Container(width:7,height:4,decoration:BoxDecoration(color:kindColor(s.kind),borderRadius:BorderRadius.circular(2))))]),
+                  Text('${d.day}', style: TextStyle(fontWeight:today||active?FontWeight.bold:FontWeight.w500,color: active ? theme.colorScheme.onPrimary : outside?theme.colorScheme.onSurfaceVariant.withValues(alpha:.55):theme.colorScheme.onSurface)),
+                  if(events.isNotEmpty) Row(mainAxisAlignment:MainAxisAlignment.center,children:[for(final s in events.take(3)) Padding(padding:const EdgeInsets.symmetric(horizontal:1),child:Container(width:7,height:4,decoration:BoxDecoration(color:s.recorded?kindColor(s.kind):Colors.transparent,border:Border.all(color:kindColor(s.kind)),borderRadius:BorderRadius.circular(2))))]),
                 ]),
               ),
             ),
@@ -320,10 +339,10 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     final events = onDay(selected);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('${selected.day} ${months[selected.month - 1]}', style: Theme.of(context).textTheme.titleLarge),
-      if(events.isEmpty) const Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text('Aucun poste prévu ou réalisé.')),
+      if(events.isEmpty) Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text(tr(context,"Aucun poste prévu ou réalisé."))),
       ...events.map(shiftTile),
       OutlinedButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(day:selected),
-        icon:const Icon(Icons.edit_calendar),label:const Text('Saisir les heures de cette journée')),
+        icon:const Icon(Icons.edit_calendar),label:Text(tr(context,"Saisir les heures de cette journée"))),
     ]);
   }
 
@@ -334,7 +353,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     );
     if (!mounted || proposed == null || proposed.isEmpty) return;
     if (await persist([...shifts, ...proposed]) && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${proposed.length} postes ajoutés.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(context,"{0} postes ajoutés.",[proposed.length]))));
     }
   }
 
@@ -348,7 +367,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     final end = DateTime.now();
     final elapsed = end.difference(start).inMinutes;
     if(elapsed < 1 || elapsed >= 1440) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Un pointage doit durer entre 1 minute et moins de 24 heures.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(context,"Un pointage doit durer entre 1 minute et moins de 24 heures."))));
       return;
     }
     final result = await showModalBottomSheet<Shift>(
@@ -365,11 +384,11 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
 
   Future<void> cancelClock() async {
     final ok = await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Abandonner ce pointage ?'),
-      content:const Text('Aucun relevé ne sera créé.'),
+      title:Text(tr(context,"Abandonner ce pointage ?")),
+      content:Text(tr(context,"Aucun relevé ne sera créé.")),
       actions:[
-        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Annuler')),
-        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Abandonner')),
+        TextButton(onPressed:()=>Navigator.pop(context,false),child:Text(tr(context,"Annuler"))),
+        FilledButton(onPressed:()=>Navigator.pop(context,true),child:Text(tr(context,"Abandonner"))),
       ],
     ));
     if(ok==true && mounted) await persist(shifts,changeClock:true);
@@ -380,31 +399,31 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     final elapsed = start == null ? 0 : DateTime.now().difference(start).inSeconds.clamp(0, 999999).toInt();
     String pad(int n) => n.toString().padLeft(2,'0');
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text('Mes heures',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800)),
+      Text(tr(context,"Mes heures"),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800)),
       const SizedBox(height:8),
-      FilledButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(),icon:const Icon(Icons.edit_calendar),label:const Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text('Saisir mes heures'))),
+      FilledButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(),icon:const Icon(Icons.edit_calendar),label:Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text(tr(context,"Saisir mes heures")))),
 
       const SizedBox(height:8),
       Card(child:Padding(padding:const EdgeInsets.all(14),child: Column(children:[
         Icon(start==null?Icons.timer_outlined:Icons.timelapse,size:26,color:Theme.of(context).colorScheme.primary),
         const SizedBox(height:12),
-        Text(start == null ? 'Prêt à pointer' : 'Poste en cours'),
+        Text(start == null ? tr(context,"Prêt à pointer") : tr(context,"Poste en cours")),
         Text('${pad(elapsed~/3600)}:${pad((elapsed~/60)%60)}:${pad(elapsed%60)}',
           style:Theme.of(context).textTheme.headlineLarge?.copyWith(fontWeight:FontWeight.w700)),
-        if(start!=null) Text('Début : ${clock(minutesOf(start))}'),
+        if(start!=null) Text(tr(context,"Début : {0}",[clock(minutesOf(start))])),
         const SizedBox(height:16),
         SizedBox(width:double.infinity,child:FilledButton.icon(
           onPressed:saving||loadFailed?null:(start==null?startClock:finishClock),
           icon:Icon(start==null?Icons.play_arrow:Icons.stop),
-          label:Text(start==null?'Démarrer le poste':'Terminer et enregistrer'),
+          label:Text(start==null?tr(context,"Démarrer le poste"):tr(context,"Terminer et enregistrer")),
         )),
-        if(start!=null) TextButton(onPressed:saving?null:cancelClock,child:const Text('Abandonner le pointage')),
+        if(start!=null) TextButton(onPressed:saving?null:cancelClock,child:Text(tr(context,"Abandonner le pointage"))),
       ]))),
       const SizedBox(height:8),
       Row(children:[
-        Expanded(child:Text('Historique · ${months[month.month-1]}',style:Theme.of(context).textTheme.titleLarge)),
-        IconButton(onPressed:()=>moveMonth(-1),icon:const Icon(Icons.chevron_left),tooltip:'Mois précédent'),
-        IconButton(onPressed:()=>moveMonth(1),icon:const Icon(Icons.chevron_right),tooltip:'Mois suivant'),
+        Expanded(child:Text(tr(context,"Historique · {0}",[months[month.month-1]]),style:Theme.of(context).textTheme.titleLarge)),
+        IconButton(onPressed:()=>moveMonth(-1),icon:const Icon(Icons.chevron_left),tooltip:tr(context,"Mois précédent")),
+        IconButton(onPressed:()=>moveMonth(1),icon:const Icon(Icons.chevron_right),tooltip:tr(context,"Mois suivant")),
       ]),
       summary(recorded:true),
       ...((inMonth.where((s)=>s.recorded).toList()..sort((a,b)=>shiftStart(b).compareTo(shiftStart(a)))).map(shiftTile)),
@@ -415,12 +434,12 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     final entries = inMonth.where((s)=>s.recorded == showRecorded).toList();
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
-        IconButton(onPressed:()=>moveMonth(-1),icon:const Icon(Icons.chevron_left),tooltip:'Mois précédent'),
+        IconButton(onPressed:()=>moveMonth(-1),icon:const Icon(Icons.chevron_left),tooltip:tr(context,"Mois précédent")),
         Expanded(child:Text('${months[month.month-1]} ${month.year}',textAlign:TextAlign.center,style:Theme.of(context).textTheme.titleLarge)),
-        IconButton(onPressed:()=>moveMonth(1),icon:const Icon(Icons.chevron_right),tooltip:'Mois suivant'),
+        IconButton(onPressed:()=>moveMonth(1),icon:const Icon(Icons.chevron_right),tooltip:tr(context,"Mois suivant")),
       ]),
       SegmentedButton<bool>(
-        segments:const [ButtonSegment(value:false,label:Text('Prévu')),ButtonSegment(value:true,label:Text('Réel'))],
+        segments:[ButtonSegment(value:false,label:Text(tr(context,"Prévu"))),ButtonSegment(value:true,label:Text(tr(context,"Réel")))],
         selected:{showRecorded},
         onSelectionChanged:(v)=>setState(()=>showRecorded=v.first),
       ),
@@ -429,11 +448,11 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       payDetails(total(entries)),
       OutlinedButton.icon(onPressed:entries.isEmpty?null:() async {
         await Clipboard.setData(ClipboardData(text:payCsv(entries)));
-        if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('CSV copié dans le presse-papiers.')));
-      },icon:const Icon(Icons.copy),label:const Text('Copier le relevé CSV')),
-      TextButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:const Text('À propos des estimations'),content:const Text('Brut indicatif avec primes configurées, hors cotisations, heures supplémentaires légales et règles spécifiques de paie. Le panier est affiché séparément. Les postes sont classés selon leur date de début.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Fermer'))])),icon:const Icon(Icons.info_outline,size:16),label:const Text('Méthode de calcul')),
-      if(entries.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Text('Aucun relevé pour ce mois.')),
-      ...entries.map((s)=>ListTile(title:Text('${s.day.day} ${months[s.day.month-1]} · ${kindLabel(s.kind)}'),subtitle:Text(hours(s.paidMinutes)),trailing:Text(euros(payOf(s).gross)))),
+        if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"CSV copié dans le presse-papiers."))));
+      },icon:const Icon(Icons.copy),label:Text(tr(context,"Copier le relevé CSV"))),
+      TextButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr(context,"À propos des estimations")),content:Text(tr(context,"Brut indicatif avec primes configurées, hors cotisations, heures supplémentaires légales et règles spécifiques de paie. Le panier est affiché séparément. Les postes sont classés selon leur date de début.")),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr(context,"Fermer")))])),icon:const Icon(Icons.info_outline,size:16),label:Text(tr(context,"Méthode de calcul"))),
+      if(entries.isEmpty) Padding(padding:EdgeInsets.all(16),child:Text(tr(context,"Aucun relevé pour ce mois."))),
+      ...entries.map((s)=>ListTile(title:Text('${s.day.day} ${months[s.day.month-1]} · ${kindLabel(context,s.kind)}'),subtitle:Text(hours(s.paidMinutes)),trailing:Text(money(context,payOf(s).gross)))),
     ]);
   }
 
@@ -454,7 +473,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         month=DateTime(result.day.year,result.day.month);
         page=2;
       });
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Heures réelles enregistrées.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(context,"Heures réelles enregistrées."))));
     }
   }
 
@@ -462,8 +481,8 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     if (!validShift(result)) return false;
     final conflict = shifts.any((s) => overlaps(s,result));
     if (conflict) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Ces horaires chevauchent un relevé du même type. Vérifiez le planning ou les heures réelles.'),
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr(context,"Ces horaires chevauchent un relevé du même type. Vérifiez le planning ou les heures réelles.")),
       ));
       return false;
     }
@@ -486,18 +505,18 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     ])),const Icon(Icons.chevron_right,size:19),
   ])));
   Widget weekOverview(DateTime now){
-    final monday=DateTime(now.year,now.month,now.day-now.weekday+1);
+    final monday=DateTime(now.year,now.month,now.day-weekOffset(now,weekStart));
     final colors=Theme.of(context).colorScheme;
     return Row(children:[
       for(var i=0;i<7;i++)Expanded(child:Builder(builder:(context){
         final day=DateTime(monday.year,monday.month,monday.day+i);
         final today=dateKey(day)==dateKey(now);
         final events=onDay(day);
-        return Semantics(button:true,label:'${day.day} ${months[day.month-1]}, ${events.length} postes',child:InkWell(
+        return Semantics(button:true,label:tr(context,"{0} {1}, {2} postes",[day.day,months[day.month-1],events.length]),child:InkWell(
           onTap:()=>goTo(1,date:day),borderRadius:BorderRadius.circular(10),
           child:Container(margin:const EdgeInsets.symmetric(horizontal:1),padding:const EdgeInsets.symmetric(vertical:2),decoration:BoxDecoration(color:today?colors.primaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(10)),
           child:Column(mainAxisSize:MainAxisSize.min,children:[
-            Text(['L','M','M','J','V','S','D'][i],style:TextStyle(fontSize:10,color:colors.onSurfaceVariant)),
+            Text(weekdays[(i+weekStart-1)%7],style:TextStyle(fontSize:10,color:colors.onSurfaceVariant)),
             Text('${day.day}',style:TextStyle(fontSize:14,fontWeight:today?FontWeight.w800:FontWeight.w500,color:colors.onSurface)),
             const SizedBox(height:2),
             Container(width:5,height:5,decoration:BoxDecoration(shape:BoxShape.circle,color:events.isEmpty?Colors.transparent:kindColor(events.first.kind))),
@@ -525,7 +544,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   }
   Future<void> showPayments() async {
     await showModalBottomSheet<void>(context:context,isScrollControlled:true,showDragHandle:true,builder:(ctx)=>SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(20,0,20,20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text('Prochaines paies',style:Theme.of(ctx).textTheme.titleLarge),
+      Text(tr(context,"Prochaines paies"),style:Theme.of(ctx).textTheme.titleLarge),
       const SizedBox(height:8),...contracts.map((c)=>Padding(padding:const EdgeInsets.only(bottom:8),child:paymentCard(c))),
     ]))));
   }
@@ -546,24 +565,24 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('Votre journée',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800,letterSpacing:-.8)),
+          Text(tr(context,"Votre journée"),style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800,letterSpacing:-.8)),
           Text('${now.day} ${months[now.month-1]} ${now.year}',style:TextStyle(color:colors.onSurfaceVariant,fontSize:12)),
         ])),
-        if(activeStart!=null)TextButton.icon(onPressed:()=>goTo(2),icon:const Icon(Icons.timelapse,size:18),label:const Text('Pointage en cours')),
+        if(activeStart!=null)TextButton.icon(onPressed:()=>goTo(2),icon:const Icon(Icons.timelapse,size:18),label:Text(tr(context,"Pointage en cours"))),
       ]),
       const SizedBox(height:8),
       Card(color:const Color(0xff163d42),child:InkWell(borderRadius:BorderRadius.circular(15),onTap:()=>goTo(3,date:now),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Row(children:[Expanded(child:Text('${months[now.month-1]} · Brut projeté',style:const TextStyle(color:light,fontSize:12,fontWeight:FontWeight.w500))),const Icon(Icons.arrow_outward,color:light,size:17)]),
+        Row(children:[Expanded(child:Text(tr(context,"{0} · Brut projeté",[months[now.month-1]]),style:const TextStyle(color:light,fontSize:12,fontWeight:FontWeight.w500))),const Icon(Icons.arrow_outward,color:light,size:17)]),
         const SizedBox(height:4),
-        Text(euros(forecast.gross),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:30,height:1.12,fontWeight:FontWeight.w800,letterSpacing:-1.1,color:Colors.white)),
-        Text('Réel saisi : ${euros(actual.gross)}',style:const TextStyle(color:light,fontSize:12)),
+        Text(money(context,forecast.gross),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:30,height:1.12,fontWeight:FontWeight.w800,letterSpacing:-1.1,color:Colors.white)),
+        Text(tr(context,"Réel saisi : {0}",[money(context,actual.gross)]),style:const TextStyle(color:light,fontSize:12)),
         const SizedBox(height:8),
         ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:forecast.minutes==0?0.0:(actual.minutes/forecast.minutes).clamp(0,1).toDouble(),backgroundColor:const Color(0xff335b5e),color:const Color(0xff9ee4c5),minHeight:5)),
         const SizedBox(height:7),
         Row(children:[
-          Expanded(child:miniValue('Heures réelles',hours(actual.minutes),color:Colors.white,labelColor:light)),
-          Expanded(child:miniValue('Total prévu',hours(forecast.minutes),color:Colors.white,labelColor:light)),
-          Expanded(child:miniValue('${months[prev.month-1]} réel',euros(prevPay.gross),color:Colors.white,labelColor:light)),
+          Expanded(child:miniValue(tr(context,"Heures réelles"),hours(actual.minutes),color:Colors.white,labelColor:light)),
+          Expanded(child:miniValue(tr(context,"Total prévu"),hours(forecast.minutes),color:Colors.white,labelColor:light)),
+          Expanded(child:miniValue(tr(context,"{0} réel",[months[prev.month-1]]),money(context,prevPay.gross),color:Colors.white,labelColor:light)),
         ]),
       ])))),
       const SizedBox(height:7),
@@ -571,8 +590,8 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         Container(width:40,height:40,decoration:BoxDecoration(color:colors.secondaryContainer,borderRadius:BorderRadius.circular(13)),child:Icon(Icons.account_balance_wallet_outlined,color:colors.onSecondaryContainer,size:21)),
         const SizedBox(width:11),
         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Text('Prochaine paie',style:TextStyle(fontSize:12,fontWeight:FontWeight.w600)),
-          if(payment==null)const Text('Configurer la date dans Contrats',style:TextStyle(fontSize:13))
+          Text(tr(context,"Prochaine paie"),style:TextStyle(fontSize:12,fontWeight:FontWeight.w600)),
+          if(payment==null)Text(tr(context,"Configurer la date dans Contrats"),style:TextStyle(fontSize:13))
           else ...[
             PayCountdown(key:ValueKey(payment.$2),target:payment.$2,compact:true),
             Text('${payment.$2.day} ${months[payment.$2.month-1]} · ${payment.$1.name}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:colors.onSurfaceVariant)),
@@ -583,14 +602,14 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       compactCard(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         weekOverview(now),
         const Divider(height:6),
-        compactLink(icon:Icons.calendar_month_outlined,title:next!=null&&shiftStart(next).isBefore(now)?'Poste en cours (planning)':'Prochain poste',detail:next==null?'Aucun poste prévu':'${next.day.day} ${months[next.day.month-1]} · ${clock(next.start)}–${clock(next.end)}',onTap:()=>goTo(1,date:next?.day??now)),
+        compactLink(icon:Icons.calendar_month_outlined,title:next!=null&&shiftStart(next).isBefore(now)?tr(context,"Poste en cours (planning)"):tr(context,"Prochain poste"),detail:next==null?tr(context,"Aucun poste prévu"):'${next.day.day} ${months[next.day.month-1]} · ${clock(next.start)}–${clock(next.end)}',onTap:()=>goTo(1,date:next?.day??now)),
         const Divider(height:5),
-        compactLink(icon:Icons.check_circle_outline,title:'Aujourd’hui',detail:todayActual.minutes>0?'${hours(todayActual.minutes)} enregistrées · ${euros(todayActual.gross)}':today.isEmpty?'Aucune heure enregistrée':'${today.length} poste(s) au planning',onTap:()=>goTo(1,date:now)),
+        compactLink(icon:Icons.check_circle_outline,title:tr(context,"Aujourd’hui"),detail:todayActual.minutes>0?tr(context,"{0} enregistrées · {1}",[hours(todayActual.minutes),money(context,todayActual.gross)]):today.isEmpty?tr(context,"Aucune heure enregistrée"):tr(context,"{0} poste(s) au planning",[today.length]),onTap:()=>goTo(1,date:now)),
       ])),
       const SizedBox(height:7),
-      FilledButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(),icon:const Icon(Icons.edit_calendar_outlined,size:20),label:const Text('Saisir mes heures'),style:FilledButton.styleFrom(minimumSize:const Size(0,50),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15)))),
+      FilledButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(),icon:const Icon(Icons.edit_calendar_outlined,size:20),label:Text(tr(context,"Saisir mes heures")),style:FilledButton.styleFrom(minimumSize:const Size(0,50),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15)))),
       const SizedBox(height:5),
-      Center(child:TextButton.icon(onPressed:()=>goTo(2,date:now),icon:const Icon(Icons.timer_outlined,size:18),label:Text(activeStart!=null?'Voir le chronomètre':'Chronomètre'))),
+      Center(child:TextButton.icon(onPressed:()=>goTo(2,date:now),icon:const Icon(Icons.timer_outlined,size:18),label:Text(activeStart!=null?tr(context,"Voir le chronomètre"):tr(context,"Chronomètre")))),
     ]);
   }
 
@@ -599,11 +618,11 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     return Card(child:ListTile(
       leading:Container(width:6,height:52,decoration:BoxDecoration(color:color,borderRadius:BorderRadius.circular(4))),
       title:Text('${clock(s.start)} – ${clock(s.end)}',style:const TextStyle(fontWeight:FontWeight.w800)),
-      subtitle:Text('${s.recorded?"Réel":"Prévu"} · ${kindLabel(s.kind)} · ${hours(s.paidMinutes)}\n${dateKey(s.day)} · ${euros(payOf(s).gross)} brut'),
+      subtitle:Text(tr(context,"{0} · {1} · {2}\n{3} · {4} brut",[s.recorded?tr(context,"Réel"):tr(context,"Prévu"),kindLabel(context,s.kind),hours(s.paidMinutes),dateKey(s.day),money(context,payOf(s).gross)])),
       isThreeLine:true,
       onTap:saving||loadFailed?null:()=>edit(s),
       trailing:PopupMenuButton<String>(
-        tooltip:'Actions du poste',
+        tooltip:tr(context,"Actions du poste"),
         enabled:!saving&&!loadFailed,
         onSelected:(v) {
           if(v=='edit') edit(s);
@@ -611,21 +630,21 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
           if(v=='delete') delete(s);
         },
         itemBuilder:(context)=>[
-          const PopupMenuItem(value:'edit',child:Text('Modifier')),
-          if(!s.recorded) const PopupMenuItem(value:'actual',child:Text('Reporter en heures réelles')),
-          const PopupMenuItem(value:'delete',child:Text('Supprimer')),
+          PopupMenuItem(value:'edit',child:Text(tr(context,"Modifier"))),
+          if(!s.recorded) PopupMenuItem(value:'actual',child:Text(tr(context,"Reporter en heures réelles"))),
+          PopupMenuItem(value:'delete',child:Text(tr(context,"Supprimer"))),
         ],
       ),
     ));
   }
 
   Widget weekCalendar() {
-    final first=DateTime(selected.year,selected.month,selected.day-(selected.weekday-1));
+    final first=DateTime(selected.year,selected.month,selected.day-weekOffset(selected,weekStart));
     return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
       Row(children:[
-        IconButton(icon:const Icon(Icons.chevron_left),tooltip:'Semaine précédente',onPressed:()=>shiftWeek(-1)),
+        IconButton(icon:const Icon(Icons.chevron_left),tooltip:tr(context,"Semaine précédente"),onPressed:()=>shiftWeek(-1)),
         Expanded(child:Text('${first.day} ${months[first.month-1]}',textAlign:TextAlign.center,style:Theme.of(context).textTheme.titleMedium)),
-        IconButton(icon:const Icon(Icons.chevron_right),tooltip:'Semaine suivante',onPressed:()=>shiftWeek(1)),
+        IconButton(icon:const Icon(Icons.chevron_right),tooltip:tr(context,"Semaine suivante"),onPressed:()=>shiftWeek(1)),
       ]),
       for(var i=0;i<7;i++)
         Builder(builder:(context){
@@ -633,8 +652,8 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
           final events=onDay(day);
           return ListTile(
             contentPadding:const EdgeInsets.symmetric(horizontal:4),
-            title:Text('${weekdays[i]} ${day.day} ${months[day.month-1]}'),
-            subtitle:Text(events.isEmpty?'Repos / non renseigné':events.map((s)=>'${clock(s.start)}–${clock(s.end)} · ${s.recorded?"réel":"prévu"}').join(' / ')),
+            title:Text('${weekdays[(i+weekStart-1)%7]} ${day.day} ${months[day.month-1]}'),
+            subtitle:Text(events.isEmpty?tr(context,"Repos / non renseigné"):events.map((s)=>'${clock(s.start)}–${clock(s.end)} · ${s.recorded?tr(context,"réel"):tr(context,"prévu")}').join(' / ')),
             selected:dateKey(day)==dateKey(selected),
             trailing:const Icon(Icons.chevron_right),
             onTap:()=>setState((){selected=day;month=DateTime(day.year,day.month);}),
@@ -648,7 +667,14 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     month=DateTime(selected.year,selected.month);
   });
 
-  Future<void> settings() async {
+  Future<void> settings()async{
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(ctx)=>PreferencesScreen(
+      currencyLocked:loadFailed||shifts.isNotEmpty||contracts.isNotEmpty||activeStart!=null,
+      onWorkDefaults:workSettings,onBackup:backup,
+    )));
+  }
+
+  Future<void> workSettings() async {
     final value=await showModalBottomSheet<List<int>>(
       context:context,isScrollControlled:true,
       builder:(context)=>SettingsEditor(rate:defaultRate,pause:defaultPause),
@@ -659,19 +685,20 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       if(!ok) throw StateError('Storage error');
       if(mounted)setState((){defaultRate=value[0];defaultPause=value[1];});
     } catch(_) {
-      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Impossible de sauvegarder les réglages.')));
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Impossible de sauvegarder les réglages."))));
     }
   }
 
   Future<void> backup() async {
     final value=await showModalBottomSheet<String>(
       context:context,isScrollControlled:true,
-      builder:(context)=>BackupEditor(data:jsonEncode({'schema':1,'shifts':shifts.map((s)=>s.toJson()).toList(),'contracts':contracts.map((c)=>c.toJson()).toList()})),
+      builder:(context)=>BackupEditor(data:jsonEncode({'schema':1,'currency':DisplayPreferences.maybeOf(context)?.currency??'EUR','shifts':shifts.map((s)=>s.toJson()).toList(),'contracts':contracts.map((c)=>c.toJson()).toList()})),
     );
     if(!mounted||value==null)return;
     try {
       if(value.length>3000000) throw const FormatException('Archive trop volumineuse');
       final obj=jsonDecode(value) as Map;
+      if((obj['currency']??'EUR')!=(DisplayPreferences.maybeOf(context)?.currency??'EUR'))throw const FormatException('Currency mismatch');
       if(obj['schema']!=1||obj['shifts'] is! List) throw const FormatException('Format inconnu');
       final raw=obj['shifts'] as List;
       if(raw.length>10000) throw const FormatException('Archive trop volumineuse');
@@ -687,9 +714,9 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       for(final s in incoming){
         if(!ids.contains(s.id)&&!merged.any((x)=>overlaps(x,s))) {merged.add(s);ids.add(s.id);added++;}
       }
-      if(await persist(merged,nextContracts:mergedContracts)&&mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$added relevés importés, les doublons et chevauchements ont été ignorés.')));
+      if(await persist(merged,nextContracts:mergedContracts)&&mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"{0} relevés importés, les doublons et chevauchements ont été ignorés.",[added]))));
     } catch(_) {
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sauvegarde invalide. Aucune donnée modifiée.')));
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Sauvegarde invalide. Aucune donnée modifiée."))));
     }
   }
 
@@ -703,53 +730,63 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       ]),
       actions: [
         PopupMenuButton<ThemeMode>(
-          tooltip:'Apparence',
+          tooltip:tr(context,"Apparence"),
           icon:Icon(switch(widget.appearance){ThemeMode.system=>Icons.brightness_auto_outlined,ThemeMode.light=>Icons.light_mode_outlined,ThemeMode.dark=>Icons.dark_mode_outlined}),
           initialValue:widget.appearance,onSelected:widget.onAppearance,
-          itemBuilder:(context)=>const [
-            PopupMenuItem(value:ThemeMode.system,child:ListTile(leading:Icon(Icons.brightness_auto_outlined),title:Text('Système'),dense:true)),
-            PopupMenuItem(value:ThemeMode.light,child:ListTile(leading:Icon(Icons.light_mode_outlined),title:Text('Clair'),dense:true)),
-            PopupMenuItem(value:ThemeMode.dark,child:ListTile(leading:Icon(Icons.dark_mode_outlined),title:Text('Sombre'),dense:true)),
+          itemBuilder:(context)=>[
+            PopupMenuItem(value:ThemeMode.system,child:ListTile(leading:Icon(Icons.brightness_auto_outlined),title:Text(tr(context,"Système")),dense:true)),
+            PopupMenuItem(value:ThemeMode.light,child:ListTile(leading:Icon(Icons.light_mode_outlined),title:Text(tr(context,"Clair")),dense:true)),
+            PopupMenuItem(value:ThemeMode.dark,child:ListTile(leading:Icon(Icons.dark_mode_outlined),title:Text(tr(context,"Sombre")),dense:true)),
           ],
         ),
-        IconButton(tooltip:'Sauvegarde',icon:const Icon(Icons.backup_outlined),onPressed:saving||loadFailed?null:backup),
-        IconButton(tooltip:'Réglages',icon:const Icon(Icons.settings_outlined),onPressed:settings),
+        IconButton(tooltip:tr(context,"Sauvegarde"),icon:const Icon(Icons.backup_outlined),onPressed:saving||loadFailed?null:backup),
+        IconButton(tooltip:tr(context,"Réglages"),icon:const Icon(Icons.settings_outlined),onPressed:settings),
       ],
     ),
-    body: SafeArea(child: ListView(key:ValueKey(page),padding: EdgeInsets.fromLTRB(14, 8, 14, page==1?80:12), children: [
-      if (loadFailed) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Les données locales sont illisibles. Les modifications sont bloquées pour ne pas écraser les données.'))),
+    body: SafeArea(child: AnimatedSwitcher(duration:motionEnabled(context)?const Duration(milliseconds:220):Duration.zero,
+      switchInCurve:Curves.easeOutCubic,switchOutCurve:Curves.easeInCubic,
+      transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(.025,0),end:Offset.zero).animate(animation),child:child)),
+      child: ListView(key:ValueKey(page),padding: EdgeInsets.fromLTRB(14, 8, 14, page==1?80:12), children: [
+      if (loadFailed) Card(child: Padding(padding: EdgeInsets.all(16), child: Text(tr(context,"Les données locales sont illisibles. Les modifications sont bloquées pour ne pas écraser les données.")))),
       if(page == 0) dashboard(),
       if (page == 1) ...[
         Row(children:[
-          Expanded(child:Text('Planning',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800))),
-          TextButton.icon(onPressed:()=>setState((){selected=DateTime.now();month=DateTime(selected.year,selected.month);}),icon:const Icon(Icons.today),label:const Text('Aujourd’hui')),
+          Expanded(child:Text(tr(context,"Planning"),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800))),
+          TextButton.icon(onPressed:()=>setState((){selected=DateTime.now();month=DateTime(selected.year,selected.month);}),icon:const Icon(Icons.today),label:Text(tr(context,"Aujourd’hui"))),
         ]),
         SegmentedButton<bool>(
-          segments:const[ButtonSegment(value:false,label:Text('Mois')),ButtonSegment(value:true,label:Text('Semaine'))],
+          segments:[ButtonSegment(value:false,label:Text(tr(context,"Mois"))),ButtonSegment(value:true,label:Text(tr(context,"Semaine")))],
           selected:{weekView},onSelectionChanged:(v)=>setState(()=>weekView=v.first),
         ),
         const SizedBox(height:8),
-        if(weekView) weekCalendar() else calendar(),
+        GestureDetector(onHorizontalDragEnd:(details){final speed=details.primaryVelocity??0;if(speed.abs()<120)return;final step=speed<0?1:-1;if(weekView)shiftWeek(step);else{moveMonth(step);}},
+          child:AnimatedSwitcher(duration:motionEnabled(context)?const Duration(milliseconds:180):Duration.zero,
+            child:KeyedSubtree(key:ValueKey(weekView?'week-${dateKey(selected)}':'month-${month.year}-${month.month}'),child:weekView?weekCalendar():calendar()))),
+        const SizedBox(height:6),
+        Row(children:[
+          const Icon(Icons.circle_outlined,size:12),const SizedBox(width:4),Expanded(child:Text(tr(context,'Postes prévus'),style:Theme.of(context).textTheme.labelSmall)),
+          const Icon(Icons.circle,size:12),const SizedBox(width:4),Expanded(child:Text(tr(context,'Postes enregistrés'),style:Theme.of(context).textTheme.labelSmall)),
+        ]),
         Wrap(spacing:12,runSpacing:6,children:[for(final k in ShiftKind.values) Row(mainAxisSize:MainAxisSize.min,children:[
-          Icon(Icons.circle,size:10,color:kindColor(k)),const SizedBox(width:4),Text(kindLabel(k))
+          Icon(Icons.circle,size:10,color:kindColor(k)),const SizedBox(width:4),Text(kindLabel(context,k))
         ])]),
         const SizedBox(height:8),
         summary(),
-        OutlinedButton.icon(onPressed:saving||loadFailed?null:applyRotation,icon:const Icon(Icons.repeat),label:const Text('Générer un cycle')),
+        OutlinedButton.icon(onPressed:saving||loadFailed?null:applyRotation,icon:const Icon(Icons.repeat),label:Text(tr(context,"Générer un cycle"))),
         const SizedBox(height:12),dayDetails()
       ],
       if(page == 2) clockPage(),
       if(page == 3) incomePage(),
       if(page == 4) contractsPage(),
-    ])),
+    ]))),
     floatingActionButton: page == 1 ? FloatingActionButton.extended(
-      onPressed: saving || loadFailed ? null : () => edit(), icon: const Icon(Icons.add), label: const Text('Poste prévu')) : null,
-    bottomNavigationBar: NavigationBar(selectedIndex: page, onDestinationSelected: (i) => setState(() => page=i), destinations: const [
-      NavigationDestination(icon: Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:'Accueil'),
-      NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Planning'),
-      NavigationDestination(icon: Icon(Icons.timer_outlined), selectedIcon: Icon(Icons.timer), label: 'Heures'),
-      NavigationDestination(icon: Icon(Icons.wallet_outlined), selectedIcon: Icon(Icons.wallet), label: 'Revenus'),
-      NavigationDestination(icon: Icon(Icons.badge_outlined), selectedIcon: Icon(Icons.badge), label: 'Contrats'),
+      onPressed: saving || loadFailed ? null : () => edit(), icon: const Icon(Icons.add), label: Text(tr(context,"Poste prévu"))) : null,
+    bottomNavigationBar: NavigationBar(selectedIndex: page, onDestinationSelected: (i) => setState(() => page=i), destinations: [
+      NavigationDestination(icon: Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:tr(context,"Accueil")),
+      NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: tr(context,"Planning")),
+      NavigationDestination(icon: Icon(Icons.timer_outlined), selectedIcon: Icon(Icons.timer), label: tr(context,"Heures")),
+      NavigationDestination(icon: Icon(Icons.wallet_outlined), selectedIcon: Icon(Icons.wallet), label: tr(context,"Revenus")),
+      NavigationDestination(icon: Icon(Icons.badge_outlined), selectedIcon: Icon(Icons.badge), label: tr(context,"Contrats")),
     ]),
   );
 }
@@ -814,18 +851,18 @@ class _ShiftEditorState extends State<ShiftEditor> {
     final elapsed = original != null && original.recorded && dateKey(day)==dateKey(original.day) && start == original.start && end == original.end ? original.elapsedMinutes : null;
     final duration=elapsed ?? (end<start ? end+1440-start : end-start);
     if (p==null || p<0 || p>=duration || r==null || !r.isFinite || r<0 || r>10000) {
-      setState(() => error='Vérifiez les horaires, la pause et le taux horaire.');
+      setState(() => error=tr(context,"Vérifiez les horaires, la pause et le taux horaire."));
       return;
     }
     final actual=widget.manual || original?.recorded==true;
     final result=Shift(id: widget.current?.id ?? DateTime.now().microsecondsSinceEpoch.toString(), day: day, kind: kind, start: start,end:end,pause:p,rateCents:(r*100).round(), recorded:actual, elapsedMinutes:elapsed,contractId:contractId,rateOverride:overrideRate,mealEligible:mealEligible,coldEligible:coldEligible);
     // A real record cannot describe a future day or future local end time.
     if(actual && !widget.clocking && shiftEnd(result).isAfter(DateTime.now())) {
-      setState(()=>error='Pour les heures futures, utilisez le planning. Sélectionnez une journée terminée.');
+      setState(()=>error=tr(context,"Pour les heures futures, utilisez le planning. Sélectionnez une journée terminée."));
       return;
     }
     if(widget.existing.any((s)=>overlaps(s,result))) {
-      setState(()=>error='Ce poste chevauche un relevé du même type. Corrigez les heures avant de continuer.');
+      setState(()=>error=tr(context,"Ce poste chevauche un relevé du même type. Corrigez les heures avant de continuer."));
       return;
     }
     Navigator.pop(context,result);
@@ -835,30 +872,30 @@ class _ShiftEditorState extends State<ShiftEditor> {
   Widget build(BuildContext context) => SafeArea(child: SingleChildScrollView(
     padding: EdgeInsets.fromLTRB(24,16,24,24+MediaQuery.viewInsetsOf(context).bottom),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(widget.clocking ? 'Valider le pointage' : (widget.manual ? 'Saisie manuelle des heures' : (widget.current == null ? 'Nouveau poste prévu' : 'Modifier le poste')), style: Theme.of(context).textTheme.headlineSmall),
+      Text(widget.clocking ? tr(context,"Valider le pointage") : (widget.manual ? tr(context,"Saisie manuelle des heures") : (widget.current == null ? tr(context,"Nouveau poste prévu") : tr(context,"Modifier le poste"))), style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 12),
-      OutlinedButton.icon(onPressed:widget.clocking?null:pickDate,icon:const Icon(Icons.calendar_today),label:Text(dateKey(day))),
+      OutlinedButton.icon(onPressed:widget.clocking?null:pickDate,icon:const Icon(Icons.calendar_today),label:Text(MaterialLocalizations.of(context).formatMediumDate(day))),
       const SizedBox(height:8),
       DropdownButtonFormField<ShiftKind>(value: kind,
-        decoration: const InputDecoration(labelText: 'Type de poste'),
-        items: ShiftKind.values.map((k) => DropdownMenuItem(value:k,child:Text(kindLabel(k)))).toList(),
+        decoration: InputDecoration(labelText: tr(context,"Type de poste")),
+        items: ShiftKind.values.map((k) => DropdownMenuItem(value:k,child:Text(kindLabel(context,k)))).toList(),
         onChanged: (v) { if(v!=null) setState(()=>kind=v); }),
-      Row(children:[Expanded(child:OutlinedButton(onPressed:widget.clocking?null:()=>pick(true),child:Text('Début ${clock(start)}'))),
-        const SizedBox(width:8), Expanded(child:OutlinedButton(onPressed:widget.clocking?null:()=>pick(false),child:Text('Fin ${clock(end)}')))]),
-      TextField(controller:pause,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Pause non rémunérée (min)')),
+      Row(children:[Expanded(child:OutlinedButton(onPressed:widget.clocking?null:()=>pick(true),child:Text(tr(context,"Début {0}",[clock(start)])))),
+        const SizedBox(width:8), Expanded(child:OutlinedButton(onPressed:widget.clocking?null:()=>pick(false),child:Text(tr(context,"Fin {0}",[clock(end)]))))]),
+      TextField(controller:pause,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(context,"Pause non rémunérée (min)"))),
       if(widget.contracts.isNotEmpty)...[
-        DropdownButtonFormField<String>(value:contractId??'',isExpanded:true,decoration:const InputDecoration(labelText:'Contrat'),items:[const DropdownMenuItem(value:'',child:Text('Sans contrat')),for(final c in widget.contracts.where((c)=>c.covers(day)))DropdownMenuItem(value:c.id,child:Text(c.name))],onChanged:(v)=>setState(()=>chooseContract(v==''?null:v))),
+        DropdownButtonFormField<String>(value:contractId??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,"Contrat")),items:[DropdownMenuItem(value:'',child:Text(tr(context,"Sans contrat"))),for(final c in widget.contracts.where((c)=>c.covers(day)))DropdownMenuItem(value:c.id,child:Text(c.name))],onChanged:(v)=>setState(()=>chooseContract(v==''?null:v))),
         if(contract!=null)...[
-          if(!widget.clocking)OutlinedButton(onPressed:()=>setState((){kind=kindOn(contract!,day)??kind;final slot=contract!.slots[kind]!;start=slot.start;end=slot.end;pause.text='${slot.pause}';}),child:const Text('Reprendre les horaires du contrat')),
-          SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Taux exceptionnel pour ce poste'),value:overrideRate,onChanged:(v)=>setState((){overrideRate=v;syncRate();})),
-          SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Panier repas'),value:mealEligible,onChanged:(v)=>setState(()=>mealEligible=v)),
-          SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Prime froid'),value:coldEligible,onChanged:(v)=>setState(()=>coldEligible=v)),
+          if(!widget.clocking)OutlinedButton(onPressed:()=>setState((){kind=kindOn(contract!,day)??kind;final slot=contract!.slots[kind]!;start=slot.start;end=slot.end;pause.text='${slot.pause}';}),child:Text(tr(context,"Reprendre les horaires du contrat"))),
+          SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,"Taux exceptionnel pour ce poste")),value:overrideRate,onChanged:(v)=>setState((){overrideRate=v;syncRate();})),
+          SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,"Panier repas")),value:mealEligible,onChanged:(v)=>setState(()=>mealEligible=v)),
+          SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,"Prime froid")),value:coldEligible,onChanged:(v)=>setState(()=>coldEligible=v)),
         ],
       ],
-      TextField(controller:rate,enabled:contract==null||overrideRate,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Taux brut horaire (€)')),
-      if(end<start) const Text('Fin du poste le lendemain.'),
+      TextField(controller:rate,enabled:contract==null||overrideRate,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Taux brut horaire (€)"))),
+      if(end<start) Text(tr(context,"Fin du poste le lendemain.")),
       if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
-      const SizedBox(height:16), FilledButton(onPressed:save,child:const Text('Enregistrer')),
+      const SizedBox(height:16), FilledButton(onPressed:save,child:Text(tr(context,"Enregistrer"))),
     ]),
   ));
 }
@@ -884,7 +921,7 @@ class _RotationEditorState extends State<RotationEditor> {
     final r=double.tryParse(rate.text.replaceAll(',','.'));
     final p=int.tryParse(pause.text);
     if(r==null||!r.isFinite||r<0||r>10000||p==null||p<0||p>=480){
-      setState(() { error='Vérifiez le taux et la pause.'; preview=null; });return;
+      setState(() { error=tr(context,"Vérifiez le taux et la pause."); preview=null; });return;
     }
     setState((){
       error=null;
@@ -895,21 +932,21 @@ class _RotationEditorState extends State<RotationEditor> {
   Widget build(BuildContext context)=>SafeArea(child:SingleChildScrollView(
     padding:EdgeInsets.fromLTRB(24,16,24,24+MediaQuery.viewInsetsOf(context).bottom),
     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-      Text('Générer un cycle',style:Theme.of(context).textTheme.headlineSmall),
-      Text('À partir du ${dateKey(widget.day)}. Les postes planifiés existants sont conservés. Horaires types : 06–14 h, 14–22 h, 22–06 h.'),
+      Text(tr(context,"Générer un cycle"),style:Theme.of(context).textTheme.headlineSmall),
+      Text(tr(context,"À partir du {0}. Les postes planifiés existants sont conservés. Horaires types : 06–14 h, 14–22 h, 22–06 h.",[dateKey(widget.day)])),
       const SizedBox(height:8),
-      DropdownButtonFormField<int>(value:choice,isExpanded:true,decoration:const InputDecoration(labelText:'Cycle'),
-        items:[for(var i=0;i<rotations.length;i++) DropdownMenuItem(value:i,child:Text(rotations[i].name,overflow:TextOverflow.ellipsis))],
+      DropdownButtonFormField<int>(value:choice,isExpanded:true,decoration:InputDecoration(labelText:tr(context,"Cycle")),
+        items:[for(var i=0;i<rotations.length;i++) DropdownMenuItem(value:i,child:Text(tr(context,rotations[i].name),overflow:TextOverflow.ellipsis))],
         onChanged:(v){if(v!=null)setState((){choice=v;preview=null;});}),
-      DropdownButtonFormField<int>(value:days,decoration:const InputDecoration(labelText:'Période'),
-        items:[for(final n in [30,60,90,180,365]) DropdownMenuItem(value:n,child:Text('$n jours'))],
+      DropdownButtonFormField<int>(value:days,decoration:InputDecoration(labelText:tr(context,"Période")),
+        items:[for(final n in [30,60,90,180,365]) DropdownMenuItem(value:n,child:Text(tr(context,"{0} jours",[n])))],
         onChanged:(v){if(v!=null)setState((){days=v;preview=null;});}),
-      TextField(controller:rate,onChanged:(_)=>setState(()=>preview=null),keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Taux brut horaire (€)')),
-      TextField(controller:pause,onChanged:(_)=>setState(()=>preview=null),keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Pause non rémunérée (min)')),
+      TextField(controller:rate,onChanged:(_)=>setState(()=>preview=null),keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Taux brut horaire (€)"))),
+      TextField(controller:pause,onChanged:(_)=>setState(()=>preview=null),keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(context,"Pause non rémunérée (min)"))),
       if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       const SizedBox(height:12),
-      if(preview!=null) Text('${preview!.length} postes à ajouter · ${hours(preview!.fold<int>(0,(n,s)=>n+s.paidMinutes))} prévues'),
-      FilledButton(onPressed:preview==null?calculate:(preview!.isEmpty?null:()=>Navigator.pop(context,preview)),child:Text(preview==null?'Prévisualiser':'Confirmer les postes')),
+      if(preview!=null) Text(tr(context,"{0} postes à ajouter · {1} prévues",[preview!.length,hours(preview!.fold<int>(0,(n,s)=>n+s.paidMinutes))])),
+      FilledButton(onPressed:preview==null?calculate:(preview!.isEmpty?null:()=>Navigator.pop(context,preview)),child:Text(preview==null?tr(context,"Prévisualiser"):tr(context,"Confirmer les postes"))),
     ]),
   ));
 }
@@ -931,17 +968,17 @@ class _SettingsEditorState extends State<SettingsEditor>{
   Widget build(BuildContext context)=>SafeArea(child:SingleChildScrollView(
     padding:EdgeInsets.fromLTRB(24,16,24,24+MediaQuery.viewInsetsOf(context).bottom),
     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-      Text('Réglages de travail',style:Theme.of(context).textTheme.headlineSmall),
-      const Text('Valeurs proposées pour les nouveaux postes et les saisies manuelles. Les anciens relevés ne changent pas.'),
-      TextField(controller:rate,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Taux brut horaire (€)')),
-      TextField(controller:pause,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Pause non rémunérée (min)')),
+      Text(tr(context,"Réglages de travail"),style:Theme.of(context).textTheme.headlineSmall),
+      Text(tr(context,"Valeurs proposées pour les nouveaux postes et les saisies manuelles. Les anciens relevés ne changent pas.")),
+      TextField(controller:rate,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Taux brut horaire (€)"))),
+      TextField(controller:pause,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(context,"Pause non rémunérée (min)"))),
       if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       const SizedBox(height:16),
       FilledButton(onPressed:(){
         final r=double.tryParse(rate.text.replaceAll(',','.'));final p=int.tryParse(pause.text);
-        if(r==null||!r.isFinite||r<0||r>10000||p==null||p<0||p>=480){setState(()=>error='Vérifiez les deux valeurs.');return;}
+        if(r==null||!r.isFinite||r<0||r>10000||p==null||p<0||p>=480){setState(()=>error=tr(context,"Vérifiez les deux valeurs."));return;}
         Navigator.pop(context,[(r*100).round(),p]);
-      },child:const Text('Enregistrer les réglages')),
+      },child:Text(tr(context,"Enregistrer les réglages"))),
     ]),
   ));
 }
@@ -959,16 +996,60 @@ class _BackupEditorState extends State<BackupEditor> {
   Widget build(BuildContext context)=>SafeArea(child:SingleChildScrollView(
     padding:EdgeInsets.fromLTRB(24,16,24,24+MediaQuery.viewInsetsOf(context).bottom),
     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-      Text('Sauvegarde locale',style:Theme.of(context).textTheme.headlineSmall),
-      const Text('Copiez vos postes dans un fichier texte privé avant de désinstaller l’application. Le presse-papiers contient vos données personnelles. Les contrats sont inclus. Le pointage en cours et les réglages ne sont pas inclus.'),
+      Text(tr(context,"Sauvegarde locale"),style:Theme.of(context).textTheme.headlineSmall),
+      Text(tr(context,"Copiez vos postes dans un fichier texte privé avant de désinstaller l’application. Le presse-papiers contient vos données personnelles. Les contrats sont inclus. Le pointage en cours et les réglages ne sont pas inclus.")),
       OutlinedButton.icon(onPressed:() async {
         await Clipboard.setData(ClipboardData(text:widget.data));
-        if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Sauvegarde JSON copiée.')));
-      },icon:const Icon(Icons.copy),label:const Text('Copier ma sauvegarde')),
+        if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Sauvegarde JSON copiée."))));
+      },icon:const Icon(Icons.copy),label:Text(tr(context,"Copier ma sauvegarde"))),
       const SizedBox(height:12),
-      TextField(controller:value,maxLines:4,decoration:const InputDecoration(labelText:'Coller une sauvegarde JSON')),
+      TextField(controller:value,maxLines:4,decoration:InputDecoration(labelText:tr(context,"Coller une sauvegarde JSON"))),
       const SizedBox(height:8),
-      FilledButton(onPressed:()=>Navigator.pop(context,value.text),child:const Text('Importer sans effacer mes postes')),
+      FilledButton(onPressed:()=>Navigator.pop(context,value.text),child:Text(tr(context,"Importer sans effacer mes postes"))),
     ]),
   ));
+}
+
+class PreferencesScreen extends StatelessWidget{
+  final bool currencyLocked;
+  final VoidCallback onWorkDefaults,onBackup;
+  const PreferencesScreen({super.key,required this.currencyLocked,required this.onWorkDefaults,required this.onBackup});
+  @override
+  Widget build(BuildContext context){
+    final p=DisplayPreferences.maybeOf(context)!;
+    Widget heading(String s)=>Padding(padding:const EdgeInsets.fromLTRB(2,16,2,6),child:Text(tr(context,s),style:Theme.of(context).textTheme.labelLarge));
+    Widget choice<T>(String title,IconData icon,T value,List<(T,String)> choices,ValueChanged<T>? change)=>ListTile(
+      leading:Icon(icon),title:Text(tr(context,title)),
+      subtitle:Text(choices.firstWhere((pair)=>pair.$1==value).$2),
+      trailing:change==null?const Icon(Icons.lock_outline,size:18):const Icon(Icons.chevron_right),
+      onTap:change==null?null:()async{
+        final next=await showDialog<T>(context:context,builder:(ctx)=>SimpleDialog(title:Text(tr(context,title)),children:[
+          for(final option in choices)RadioListTile<T>(value:option.$1,groupValue:value,title:Text(option.$2),onChanged:(v)=>Navigator.pop(ctx,v))
+        ]));
+        if(next!=null)change(next);
+      });
+    return Scaffold(appBar:AppBar(title:Text(tr(context,'Réglages'))),body:SafeArea(child:ListView(padding:const EdgeInsets.all(14),children:[
+      heading('Préférences'),
+      Card(child:Column(children:[
+        choice<ThemeMode>('Apparence',Icons.contrast,p.appearance,[(ThemeMode.system,tr(context,'Système')),(ThemeMode.light,tr(context,'Clair')),(ThemeMode.dark,tr(context,'Sombre'))],p.setAppearance),
+        const Divider(height:1,indent:54),
+        choice<String>('Langue',Icons.language,p.language,[('system',tr(context,'Langue du téléphone')),('fr','Français'),('en','English'),('es','Español')],p.setLanguage),
+        const Divider(height:1,indent:54),
+        SwitchListTile(secondary:const Icon(Icons.animation),title:Text(tr(context,'Animations')),subtitle:Text(tr(context,'Transitions douces')),value:p.motion,onChanged:p.setMotion),
+      ])),
+      heading('Calendrier'),
+      Card(child:Column(children:[
+        choice<int>('Début de semaine',Icons.calendar_view_week,p.weekStart,[(1,tr(context,'Lundi')),(7,tr(context,'Dimanche'))],p.setWeekStart),
+        const Divider(height:1,indent:54),
+        ListTile(leading:const Icon(Icons.schedule),title:Text(tr(context,'Réglages de travail')),trailing:const Icon(Icons.chevron_right),onTap:onWorkDefaults),
+        const Divider(height:1,indent:54),
+        choice<String>('Devise',Icons.payments_outlined,p.currency,[for(final c in currencies)(c,c)],currencyLocked?null:p.setCurrency),
+        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:Text(tr(context,currencyLocked?'Devise définie avant le premier contrat ou relevé.':'Les montants ne sont pas convertis.'),style:Theme.of(context).textTheme.bodySmall)),
+      ])),
+      heading('Données personnelles'),
+      Card(child:ListTile(leading:const Icon(Icons.backup_outlined),title:Text(tr(context,'Sauvegarder et restaurer')),trailing:const Icon(Icons.chevron_right),onTap:onBackup)),
+      heading('À propos'),
+      Card(child:ListTile(leading:const ShiftoraMark(size:38),title:Text(tr(context,'Version bêta 0.7')),subtitle:Text(tr(context,'Les données sont stockées sur cet appareil.')))),
+    ])));
+  }
 }

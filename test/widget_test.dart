@@ -14,7 +14,7 @@ void size(WidgetTester tester) {
 void main() {
   testWidgets('dashboard, clock persists after app restart', (tester) async {
     size(tester);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'shiftora.language':'fr'});
     final prefs=await SharedPreferences.getInstance();
     await tester.pumpWidget(Shiftora(prefs:prefs));
     await tester.pumpAndSettle();
@@ -41,7 +41,7 @@ void main() {
     tester.view.physicalSize=const Size(360,720);
     tester.view.devicePixelRatio=1;
     addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'shiftora.language':'fr'});
     final prefs=await SharedPreferences.getInstance();
     await tester.pumpWidget(Shiftora(prefs:prefs));
     await tester.pumpAndSettle();
@@ -56,7 +56,7 @@ void main() {
 
   testWidgets('appearance can be changed and survives restart',(tester)async{
     size(tester);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'shiftora.language':'fr'});
     final prefs=await SharedPreferences.getInstance();
     await tester.pumpWidget(Shiftora(prefs:prefs));
     await tester.pumpAndSettle();
@@ -80,6 +80,45 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('settings language, week start, currency and navigation persist',(tester)async{
+    size(tester);
+    SharedPreferences.setMockInitialValues({'shiftora.language':'fr'});
+    final prefs=await SharedPreferences.getInstance();
+    await tester.pumpWidget(Shiftora(prefs:prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Réglages'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Langue'));await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));await tester.pumpAndSettle();
+    expect(prefs.getString('shiftora.language'),'en');
+    expect(find.text('Language'),findsOneWidget);
+    await tester.tap(find.text('Week starts on'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Sunday').last);await tester.pumpAndSettle();
+    expect(prefs.getInt('shiftora.weekStart'),7);
+    await tester.tap(find.text('Currency'));await tester.pumpAndSettle();
+    await tester.tap(find.text('GBP'));await tester.pumpAndSettle();
+    expect(prefs.getString('shiftora.currency'),'GBP');
+    await tester.tap(find.text('Animations'));await tester.pumpAndSettle();
+    expect(prefs.getBool('shiftora.motion'),false);
+    await tester.pageBack();await tester.pumpAndSettle();
+    expect(find.text('Your day'),findsOneWidget);
+    for(final tab in ['Schedule','Hours','Earnings','Contracts','Home']){
+      await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text(tab)));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(),isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(Shiftora(prefs:prefs));await tester.pumpAndSettle();
+    expect(find.text('Your day'),findsOneWidget);
+    await tester.tap(find.byTooltip('Settings'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Language'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Español'));await tester.pumpAndSettle();
+    expect(prefs.getString('shiftora.language'),'es');
+    await tester.pageBack();await tester.pumpAndSettle();
+    expect(find.text('Tu jornada'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('manual hours saved without a running timer', (tester) async {
     size(tester);
     Shift? result;
@@ -93,9 +132,9 @@ void main() {
     )))));
     await tester.tap(find.text('Saisie'));
     await tester.pumpAndSettle();
-    expect(find.text('Saisie manuelle des heures'),findsOneWidget);
-    await tester.ensureVisible(find.text('Enregistrer'));
-    await tester.tap(find.text('Enregistrer'));
+    expect(find.text('Manual hours entry'),findsOneWidget);
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(result,isNotNull);
     expect(result!.recorded,isTrue);

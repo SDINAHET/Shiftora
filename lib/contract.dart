@@ -134,7 +134,7 @@ List<Shift> forecastShifts(List<Shift> all,DateTime month){
 }
 /// Only a labelled hourly rate is prefilled; OCR is never a source of truth.
 int? parseHourlyRate(String text){
-  final match=RegExp(r'(?:taux\s+horaire(?:\s+brut)?|salaire\s+horaire(?:\s+brut)?)\s*[:=]?\s*(\d{1,4}(?:[,.]\d{1,2})?)\s*(?:€|eur)?',caseSensitive:false).firstMatch(text);
+  final match=RegExp(r'(?:taux\s+horaire(?:\s+brut)?|salaire\s+horaire(?:\s+brut)?|(?:gross\s+)?hourly\s+(?:rate|pay|wage)|tarifa\s+(?:bruta\s+)?por\s+hora|salario\s+por\s+hora)\s*[:=]?\s*(?:€|\$|£|EUR|USD|GBP|CAD|CHF)?\s*(\d{1,4}(?:[,.]\d{1,2})?)(?![\d,.])',caseSensitive:false).firstMatch(text);
   final n=double.tryParse((match?.group(1)??'').replaceAll(',','.'));
   return n!=null&&n.isFinite&&n>=0&&n<=10000?(n*100).round():null;
 }
