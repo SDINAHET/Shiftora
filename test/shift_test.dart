@@ -17,4 +17,22 @@ void main() {
     expect(restored.grossCents, 10500);
     expect(dateKey(restored.day), '2027-01-31');
   });
+  test('rotation respects existing planned days and repeats across month', () {
+    final start = DateTime(2027,1,29);
+    final planned = Shift(id:'existing',day:start,kind:ShiftKind.other,start:600,end:660,pause:0,rateCents:1250);
+    final result = generateRotation(start:start,days:8,rotation:rotations[1],rateCents:1250,pause:30,existing:[planned]);
+    expect(result.length,5);
+    expect(result.every((s)=>dateKey(s.day)!=dateKey(start)),isTrue);
+    expect(result.where((s)=>s.kind==ShiftKind.night).length,2);
+    expect(result.every((s)=>s.paidMinutes==450),isTrue);
+    expect(shiftsCsv(result),contains('2027-02-02'));
+  });
+  test('legacy record defaults to planned and elapsed override survives JSON', () {
+    final s=Shift(id:'clock',day:DateTime(2027,3,28),kind:ShiftKind.other,start:60,end:240,pause:10,rateCents:1200,recorded:true,elapsedMinutes:120);
+    final restored=Shift.fromJson(s.toJson());
+    expect(restored.recorded,isTrue);
+    expect(restored.paidMinutes,110);
+    final old=s.toJson()..remove('recorded')..remove('elapsedMinutes');
+    expect(Shift.fromJson(old).recorded,isFalse);
+  });
 }
