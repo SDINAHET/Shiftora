@@ -37,6 +37,23 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('compact dashboard shows all key data without scrolling at typical phone size',(tester)async{
+    tester.view.physicalSize=const Size(360,720);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final prefs=await SharedPreferences.getInstance();
+    await tester.pumpWidget(Shiftora(prefs:prefs));
+    await tester.pumpAndSettle();
+    for(final label in ['Votre journée','Heures réelles','Total prévu','Prochaine paie','Prochain poste','Aujourd’hui','Saisir mes heures']){
+      final f=find.text(label);
+      expect(f,findsOneWidget);
+      expect(tester.getRect(f).bottom,lessThan(650),reason:'Visible above bottom navigation: $label');
+    }
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('manual hours saved without a running timer', (tester) async {
     size(tester);
     Shift? result;

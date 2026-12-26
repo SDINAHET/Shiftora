@@ -9,7 +9,7 @@ import 'shift.dart';
 import 'contract.dart';
 import 'contracts_ui.dart';
 
-const brand = Color(0xff5665e8);
+const brand = Color(0xff22695f);
 const months = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const weekdays = ['L','M','M','J','V','S','D'];
 
@@ -38,12 +38,17 @@ class Shiftora extends StatelessWidget {
   const Shiftora({super.key, required this.prefs});
 
   ThemeData theme(Brightness brightness) {
+    final dark=brightness==Brightness.dark;
     final colors = ColorScheme.fromSeed(seedColor: brand, brightness: brightness);
-    return ThemeData(useMaterial3: true, colorScheme: colors,
-      fontFamily: 'Roboto',
-      inputDecorationTheme: InputDecorationTheme(filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
-      navigationBarTheme: NavigationBarThemeData(indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-      scaffoldBackgroundColor: brightness == Brightness.dark ? const Color(0xff101827) : const Color(0xfff5f6fb));
+    final base=ThemeData(useMaterial3:true,colorScheme:colors,fontFamily:'Roboto');
+    return base.copyWith(
+      scaffoldBackgroundColor: dark ? const Color(0xff101d1c) : const Color(0xfff3f6f3),
+      appBarTheme: AppBarTheme(backgroundColor:dark?const Color(0xff101d1c):const Color(0xfff3f6f3),surfaceTintColor:Colors.transparent,elevation:0,toolbarHeight:52),
+      cardTheme: CardThemeData(color:dark?const Color(0xff1a2927):Colors.white,elevation:0,margin:EdgeInsets.zero,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),
+      inputDecorationTheme: InputDecorationTheme(filled:true,contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:12),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none)),
+      navigationBarTheme: NavigationBarThemeData(height:68,backgroundColor:dark?const Color(0xff1a2927):Colors.white,indicatorColor:colors.secondaryContainer,indicatorShape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),labelTextStyle:WidgetStateProperty.all(const TextStyle(fontSize:11,fontWeight:FontWeight.w600))),
+      dividerTheme: DividerThemeData(color:colors.outlineVariant.withValues(alpha:.5),space:16),
+    );
   }
 
   @override
@@ -241,10 +246,10 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   }
 
   Widget metric(String caption, String value, IconData icon) => Card(
-    child: Padding(padding: const EdgeInsets.all(14), child: Column(
+    child: Padding(padding: const EdgeInsets.all(11), child: Column(
       crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(height: 8),
+        Icon(icon, color: Theme.of(context).colorScheme.primary,size:19),
+        const SizedBox(height: 4),
         Text(caption, style: Theme.of(context).textTheme.labelMedium),
         Text(value, style: Theme.of(context).textTheme.titleLarge),
       ],
@@ -269,7 +274,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       const SizedBox(height: 8),
       GridView.builder(
         shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: count,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, crossAxisSpacing: 4, mainAxisSpacing: 4),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, crossAxisSpacing: 3, mainAxisSpacing: 3, childAspectRatio: 1.18),
         itemBuilder: (context,index) {
           final n = index - offset + 1;
           if (n < 1 || n > days) return const SizedBox.shrink();
@@ -301,31 +306,6 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       OutlinedButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(day:selected),
         icon:const Icon(Icons.edit_calendar),label:const Text('Saisir les heures de cette journée')),
     ]);
-  }
-
-  Widget nextShiftCard() {
-    final now = DateTime.now();
-    final planned = shifts.where((s) => !s.recorded &&
-      DateTime(s.day.year,s.day.month,s.day.day,s.start~/60,s.start%60).isAfter(now)).toList()
-      ..sort((a,b) => DateTime(a.day.year,a.day.month,a.day.day,a.start~/60,a.start%60)
-          .compareTo(DateTime(b.day.year,b.day.month,b.day.day,b.start~/60,b.start%60)));
-    final next = planned.isEmpty ? null : planned.first;
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      color: colors.primaryContainer,
-      child: Padding(padding: const EdgeInsets.all(20), child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Prochain poste', style: TextStyle(color: colors.onPrimaryContainer)),
-          const SizedBox(height:8),
-          Text(next == null ? 'Votre planning est prêt' : '${clock(next.start)} — ${clock(next.end)}',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: colors.onPrimaryContainer, fontWeight: FontWeight.bold)),
-          const SizedBox(height:4),
-          Text(next == null ? 'Ajoutez un poste ou générez un cycle.' :
-            '${next.day.day} ${months[next.day.month-1]} · ${kindLabel(next.kind)}',
-            style: TextStyle(color: colors.onPrimaryContainer)),
-        ],
-      )),
-    );
   }
 
   Future<void> applyRotation() async {
@@ -384,10 +364,10 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       Text('Mes heures',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800)),
       const SizedBox(height:8),
       FilledButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(),icon:const Icon(Icons.edit_calendar),label:const Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text('Saisir mes heures'))),
-      const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Ajoutez une journée passée sans avoir démarré le chronomètre.')),
+
       const SizedBox(height:8),
-      Card(child:Padding(padding:const EdgeInsets.all(24),child: Column(children:[
-        Icon(start==null?Icons.timer_outlined:Icons.timelapse,size:44,color:Theme.of(context).colorScheme.primary),
+      Card(child:Padding(padding:const EdgeInsets.all(14),child: Column(children:[
+        Icon(start==null?Icons.timer_outlined:Icons.timelapse,size:26,color:Theme.of(context).colorScheme.primary),
         const SizedBox(height:12),
         Text(start == null ? 'Prêt à pointer' : 'Poste en cours'),
         Text('${pad(elapsed~/3600)}:${pad((elapsed~/60)%60)}:${pad(elapsed%60)}',
@@ -401,7 +381,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         )),
         if(start!=null) TextButton(onPressed:saving?null:cancelClock,child:const Text('Abandonner le pointage')),
       ]))),
-      const Padding(padding:EdgeInsets.all(8),child:Text('Le pointage reste actif après fermeture de l’application. Les pauses non rémunérées sont saisies à la fin. Les pointages sont séparés du planning.')),
+      const SizedBox(height:8),
       Row(children:[
         Expanded(child:Text('Historique · ${months[month.month-1]}',style:Theme.of(context).textTheme.titleLarge)),
         IconButton(onPressed:()=>moveMonth(-1),icon:const Icon(Icons.chevron_left),tooltip:'Mois précédent'),
@@ -425,14 +405,14 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         selected:{showRecorded},
         onSelectionChanged:(v)=>setState(()=>showRecorded=v.first),
       ),
+      const SizedBox(height:8),salaryCard(month),
       const SizedBox(height:8),summary(recorded:showRecorded),
       payDetails(total(entries)),
-      salaryCard(month),
       OutlinedButton.icon(onPressed:entries.isEmpty?null:() async {
         await Clipboard.setData(ClipboardData(text:payCsv(entries)));
         if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('CSV copié dans le presse-papiers.')));
       },icon:const Icon(Icons.copy),label:const Text('Copier le relevé CSV')),
-      const Padding(padding:EdgeInsets.all(8),child:Text('Brut indicatif avec primes configurées, hors cotisations, heures supplémentaires légales et règles spécifiques de paie. Le panier est affiché séparément. Les postes sont classés selon leur date de début.')),
+      TextButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:const Text('À propos des estimations'),content:const Text('Brut indicatif avec primes configurées, hors cotisations, heures supplémentaires légales et règles spécifiques de paie. Le panier est affiché séparément. Les postes sont classés selon leur date de début.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Fermer'))])),icon:const Icon(Icons.info_outline,size:16),label:const Text('Méthode de calcul')),
       if(entries.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Text('Aucun relevé pour ce mois.')),
       ...entries.map((s)=>ListTile(title:Text('${s.day.day} ${months[s.day.month-1]} · ${kindLabel(s.kind)}'),subtitle:Text(hours(s.paidMinutes)),trailing:Text(euros(payOf(s).gross)))),
     ]);
@@ -471,68 +451,101 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     return persist([...shifts.where((s)=>s.id!=result.id),result],changeClock:finishClock);
   }
 
-  Widget actionTile(IconData icon, String title, String subtitle, VoidCallback? tap) {
-    final colors=Theme.of(context).colorScheme;
-    return Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal:14,vertical:5),
-        leading: Container(width:44,height:44,decoration:BoxDecoration(
-          color:colors.secondaryContainer,borderRadius:BorderRadius.circular(14)),
-          child:Icon(icon,color:colors.onSecondaryContainer)),
-        title:Text(title,style:const TextStyle(fontWeight:FontWeight.w700)),
-        subtitle:Text(subtitle),
-        trailing:const Icon(Icons.chevron_right),
-        onTap:tap,
-      ),
-    );
+  Widget miniValue(String label,String value,{Color? color,Color? labelColor})=>Column(
+    crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+      Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,fontWeight:FontWeight.w500,color:labelColor??Theme.of(context).colorScheme.onSurfaceVariant)),
+      const SizedBox(height:3),
+      Text(value,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:17,fontWeight:FontWeight.w700,color:color??Theme.of(context).colorScheme.onSurface)),
+    ]);
+  Widget compactCard(Widget child,{VoidCallback? onTap})=>Card(child:InkWell(borderRadius:BorderRadius.circular(20),onTap:onTap,child:Padding(padding:const EdgeInsets.all(13),child:child)));
+  Widget compactLink({required IconData icon,required String title,required String detail,required VoidCallback onTap})=>compactCard(Row(children:[
+    Container(width:40,height:40,decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondaryContainer,borderRadius:BorderRadius.circular(13)),child:Icon(icon,color:Theme.of(context).colorScheme.onSecondaryContainer,size:21)),
+    const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(title,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600)),
+      Text(detail,style:const TextStyle(fontSize:15,fontWeight:FontWeight.w700),maxLines:2,overflow:TextOverflow.ellipsis),
+    ])),const Icon(Icons.chevron_right,size:19),
+  ]),onTap:onTap);
+  void goTo(int tab,{DateTime? date})=>setState((){
+    page=tab;
+    if(date!=null){selected=date;month=DateTime(date.year,date.month);}
+  });
+  (WorkContract,DateTime)? nextPayment(DateTime now){
+    (WorkContract,DateTime)? next;
+    for(final c in contracts){
+      var period=DateTime(now.year,now.month-c.payOffset);
+      final first=DateTime(c.start.year,c.start.month);
+      if(period.isBefore(first))period=first;
+      var target=c.paymentDate(period);
+      if(target.isBefore(now)){period=DateTime(period.year,period.month+1);target=c.paymentDate(period);}
+      if(c.end!=null&&period.isAfter(DateTime(c.end!.year,c.end!.month)))continue;
+      if(next==null||target.isBefore(next.$2))next=(c,target);
+    }
+    return next;
   }
-
+  Future<void> showPayments() async {
+    await showModalBottomSheet<void>(context:context,isScrollControlled:true,showDragHandle:true,builder:(ctx)=>SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(20,0,20,20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text('Prochaines paies',style:Theme.of(ctx).textTheme.titleLarge),
+      const SizedBox(height:12),...contracts.map((c)=>Padding(padding:const EdgeInsets.only(bottom:8),child:paymentCard(c))),
+    ]))));
+  }
   Widget dashboard() {
     final now=DateTime.now();
-    final planned=shifts.where((s)=>!s.recorded && s.day.year==now.year && s.day.month==now.month).toList();
-    final real=shifts.where((s)=>s.recorded && s.day.year==now.year && s.day.month==now.month).toList();
-    final plannedMinutes=planned.fold<int>(0,(n,s)=>n+s.paidMinutes);
-    final actualMinutes=real.fold<int>(0,(n,s)=>n+s.paidMinutes);
-    final gross=real.fold<int>(0,(n,s)=>n+payOf(s).gross);
+    final period=DateTime(now.year,now.month);
+    final prev=DateTime(now.year,now.month-1);
+    final actual=total(shifts.where((s)=>s.recorded&&s.day.year==now.year&&s.day.month==now.month));
+    final forecast=total(forecastShifts(shifts,period));
+    final prevPay=total(shifts.where((s)=>s.recorded&&s.day.year==prev.year&&s.day.month==prev.month));
+    final planned=shifts.where((s)=>!s.recorded&&shiftEnd(s).isAfter(now)).toList()..sort((a,b)=>shiftStart(a).compareTo(shiftStart(b)));
+    final next=planned.isEmpty?null:planned.first;
+    final today=onDay(now);
+    final todayActual=total(today.where((s)=>s.recorded));
+    final payment=nextPayment(now);
     final colors=Theme.of(context).colorScheme;
+    const light=Color(0xffd5e9e3);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text('${now.day} ${months[now.month-1]} ${now.year}',style:Theme.of(context).textTheme.labelLarge),
-      Text('Votre journée',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800)),
-      const SizedBox(height:8),
-      nextShiftCard(),
-      if(activeStart!=null) Card(color:colors.tertiaryContainer,child:ListTile(
-        leading:Icon(Icons.timer,color:colors.onTertiaryContainer),
-        title:const Text('Pointage en cours'),
-        subtitle:Text('Depuis ${dateKey(activeStart!)} à ${clock(minutesOf(activeStart!))}'),
-        onTap:()=>setState(()=>page=2),trailing:const Icon(Icons.chevron_right),
-      )),
-      const SizedBox(height:8),
-      Text('Ce mois-ci',style:Theme.of(context).textTheme.titleLarge),
-      salaryCard(DateTime(now.year,now.month)),
-      salaryCard(DateTime(now.year,now.month-1)),
-      ...contracts.where((c)=>c.end==null||!c.paymentDate(DateTime(c.end!.year,c.end!.month)).isBefore(now)).map(paymentCard),
       Row(children:[
-        Expanded(child:metric('Heures réelles',hours(actualMinutes),Icons.check_circle_outline)),
-        Expanded(child:metric('Brut réel estimé',euros(gross),Icons.account_balance_wallet_outlined)),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('Votre journée',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800,letterSpacing:-.8)),
+          Text('${now.day} ${months[now.month-1]} ${now.year}',style:TextStyle(color:colors.onSurfaceVariant,fontSize:12)),
+        ])),
+        if(activeStart!=null)TextButton.icon(onPressed:()=>goTo(2),icon:const Icon(Icons.timelapse,size:18),label:const Text('Pointage en cours')),
       ]),
-      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text('Prévu : ${hours(plannedMinutes)}'),
-        const SizedBox(height:8),
-        LinearProgressIndicator(value:plannedMinutes==0?0.0:(actualMinutes/plannedMinutes).clamp(0,1).toDouble(),minHeight:8,borderRadius:BorderRadius.circular(6)),
-        const SizedBox(height:8),
-        Text('Réel : ${hours(actualMinutes)}'),
-      ]))),
       const SizedBox(height:12),
-      FilledButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(),icon:const Icon(Icons.edit_calendar),label:const Padding(
-        padding:EdgeInsets.symmetric(vertical:13),child:Text('Saisir mes heures'))),
-      actionTile(Icons.badge_outlined,'Mes contrats','Horaires, taux, primes et paie',()=>setState(()=>page=4)),
-      actionTile(Icons.calendar_month,'Planning','Préparer mes prochains postes',()=>setState((){selected=now;month=DateTime(now.year,now.month);page=1;})),
-      actionTile(Icons.timer_outlined,'Chronomètre','Pointer en direct, si je le souhaite',()=>setState(()=>page=2)),
-      actionTile(Icons.receipt_long_outlined,'Mes relevés','Consulter et exporter les heures réelles',()=>setState((){showRecorded=true;page=3;})),
-      const SizedBox(height:12),
-      Text('Aujourd’hui',style:Theme.of(context).textTheme.titleLarge),
-      if(onDay(now).isEmpty) const Padding(padding:EdgeInsets.all(12),child:Text('Aucun poste enregistré aujourd’hui.')),
-      ...onDay(now).map((s)=>shiftTile(s)),
+      Card(color:const Color(0xff174b44),child:InkWell(borderRadius:BorderRadius.circular(20),onTap:()=>goTo(3,date:now),child:Padding(padding:const EdgeInsets.all(15),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Expanded(child:Text('${months[now.month-1]} · Brut projeté',style:const TextStyle(color:light,fontSize:12,fontWeight:FontWeight.w500))),const Icon(Icons.arrow_outward,color:light,size:17)]),
+        const SizedBox(height:4),
+        Text(euros(forecast.gross),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:32,height:1.15,fontWeight:FontWeight.w800,letterSpacing:-1.1,color:Colors.white)),
+        Text('Réel saisi : ${euros(actual.gross)}',style:const TextStyle(color:light,fontSize:12)),
+        const SizedBox(height:12),
+        ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:forecast.minutes==0?0.0:(actual.minutes/forecast.minutes).clamp(0,1).toDouble(),backgroundColor:const Color(0xff34665d),color:const Color(0xffb5e3b8),minHeight:5)),
+        const SizedBox(height:9),
+        Row(children:[
+          Expanded(child:miniValue('Heures réelles',hours(actual.minutes),color:Colors.white,labelColor:light)),
+          Expanded(child:miniValue('Total prévu',hours(forecast.minutes),color:Colors.white,labelColor:light)),
+          Expanded(child:miniValue('${months[prev.month-1]} réel',euros(prevPay.gross),color:Colors.white,labelColor:light)),
+        ]),
+      ])))),
+      const SizedBox(height:9),
+      compactCard(Row(children:[
+        Container(width:40,height:40,decoration:BoxDecoration(color:colors.secondaryContainer,borderRadius:BorderRadius.circular(13)),child:Icon(Icons.account_balance_wallet_outlined,color:colors.onSecondaryContainer,size:21)),
+        const SizedBox(width:11),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('Prochaine paie',style:TextStyle(fontSize:12,fontWeight:FontWeight.w600)),
+          if(payment==null)const Text('Configurer la date dans Contrats',style:TextStyle(fontSize:13))
+          else ...[
+            PayCountdown(key:ValueKey(payment.$2),target:payment.$2,compact:true),
+            Text('${payment.$2.day} ${months[payment.$2.month-1]} · ${payment.$1.name}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:colors.onSurfaceVariant)),
+          ],
+        ])),const Icon(Icons.chevron_right,size:19),
+      ]),onTap:payment==null?()=>goTo(4):showPayments),
+      const SizedBox(height:9),
+      compactLink(icon:Icons.calendar_month_outlined,title:next!=null&&shiftStart(next).isBefore(now)?'Poste en cours (planning)':'Prochain poste',detail:next==null?'Aucun poste prévu':'${next.day.day} ${months[next.day.month-1]} · ${clock(next.start)}–${clock(next.end)}',onTap:()=>goTo(1,date:next?.day??now)),
+      const SizedBox(height:9),
+      compactLink(icon:Icons.check_circle_outline,title:'Aujourd’hui',detail:todayActual.minutes>0?'${hours(todayActual.minutes)} enregistrées · ${euros(todayActual.gross)}':today.isEmpty?'Aucune heure enregistrée':'${today.length} poste(s) au planning',onTap:()=>goTo(1,date:now)),
+      const SizedBox(height:14),
+      FilledButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(),icon:const Icon(Icons.edit_calendar_outlined,size:20),label:const Text('Saisir mes heures'),style:FilledButton.styleFrom(minimumSize:const Size(0,50),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15)))),
+      const SizedBox(height:5),
+      Center(child:TextButton.icon(onPressed:()=>goTo(2,date:now),icon:const Icon(Icons.timer_outlined,size:18),label:Text(activeStart!=null?'Voir le chronomètre':'Chronomètre'))),
     ]);
   }
 
@@ -639,17 +652,17 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Row(children:[
-        Container(width:34,height:34,decoration:BoxDecoration(color:brand,borderRadius:BorderRadius.circular(10)),
+        Container(width:32,height:32,decoration:BoxDecoration(color:brand,borderRadius:BorderRadius.circular(10)),
           child:const Icon(Icons.calendar_today,color:Colors.white,size:19)),
         const SizedBox(width:8),
-        const Text('shiftora',style:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-0.8)),
+        const Text('shiftora',style:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-0.8,fontSize:22)),
       ]),
       actions: [
         IconButton(tooltip:'Sauvegarde',icon:const Icon(Icons.backup_outlined),onPressed:saving||loadFailed?null:backup),
         IconButton(tooltip:'Réglages',icon:const Icon(Icons.settings_outlined),onPressed:settings),
       ],
     ),
-    body: SafeArea(child: ListView(key:ValueKey(page),padding: const EdgeInsets.fromLTRB(16, 8, 16, 92), children: [
+    body: SafeArea(child: ListView(key:ValueKey(page),padding: EdgeInsets.fromLTRB(14, 8, 14, page==1?80:12), children: [
       if (loadFailed) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Les données locales sont illisibles. Les modifications sont bloquées pour ne pas écraser les données.'))),
       if(page == 0) dashboard(),
       if (page == 1) ...[

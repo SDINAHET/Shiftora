@@ -3,7 +3,7 @@ on:
   push:
     branches:
       - main
-      - 'feat/android-beta-v0.4'
+      - 'feat/android-beta-v0.5-zen'
   pull_request:
   workflow_dispatch:
 permissions:
@@ -63,16 +63,20 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - name: Build debug APK (no release signing)
-        run: flutter build apk --debug
+        run: flutter build apk --debug --target-platform android-arm64
+      - name: Verify APK signature
+        run: |
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$SIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-debug.apk
       - name: Prepare test artifact
         run: |
-          cp build/app/outputs/flutter-apk/app-debug.apk shiftora-v0.4.0-debug.apk
-          sha256sum shiftora-v0.4.0-debug.apk > SHA256SUMS.txt
+          cp build/app/outputs/flutter-apk/app-debug.apk shiftora-v0.5.0-arm64-debug.apk
+          sha256sum shiftora-v0.5.0-arm64-debug.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: shiftora-v0.4.0-debug-apk
+          name: shiftora-v0.5.0-arm64-debug-apk
           path: |
-            shiftora-v0.4.0-debug.apk
+            shiftora-v0.5.0-arm64-debug.apk
             SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7

@@ -19,6 +19,7 @@ class _ContractEditorState extends State<ContractEditor>{
   late TextEditingController name,employer,rate,meal,cold,night,percent,cycle,payDay,ocr;
   late int nightStart,nightEnd,payTime,payOffset;
   bool reading=false;
+  int sectionIndex=0;
   String? error;
   String amount(int n)=>(n/100).toStringAsFixed(2);
   TextEditingController ctl(String v)=>TextEditingController(text:v);
@@ -79,7 +80,12 @@ class _ContractEditorState extends State<ContractEditor>{
   @override
   Widget build(BuildContext context)=>SafeArea(child:SingleChildScrollView(padding:EdgeInsets.fromLTRB(20,16,20,24+MediaQuery.viewInsetsOf(context).bottom),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
     Text(widget.current==null?'Nouveau contrat':'Modifier le contrat',style:Theme.of(context).textTheme.headlineSmall),
-    const Text('Données locales · vérifiez les informations du contrat.'),
+    const SizedBox(height:8),
+    Wrap(spacing:6,runSpacing:2,children:[
+      for(var i=0;i<4;i++)ChoiceChip(label:Text(['Contrat','Horaires','Salaire','Paie'][i]),selected:sectionIndex==i,onSelected:reading?null:(_)=>setState(()=>sectionIndex=i)),
+    ]),
+    const SizedBox(height:8),
+    if(sectionIndex==0)...[
     ExpansionTile(title:const Text('Importer un PDF ou une photo'),leading:const Icon(Icons.document_scanner_outlined),children:[
       OutlinedButton.icon(onPressed:reading?null:read,icon:const Icon(Icons.upload_file),label:Text(reading?'Lecture en cours…':'Choisir PDF / image')),
       TextField(controller:ocr,maxLines:4,decoration:const InputDecoration(labelText:'Texte détecté ou collé')),
@@ -89,26 +95,36 @@ class _ContractEditorState extends State<ContractEditor>{
     section('Contrat'),field(name,'Nom du contrat / mission'),field(employer,'Employeur / agence'),
     OutlinedButton(onPressed:()async{final d=await date(start);if(d!=null&&mounted)setState(()=>start=d);},child:Text('Début : ${dateKey(start)}')),
     Row(children:[Expanded(child:OutlinedButton(onPressed:()async{final d=await date(end??start);if(d!=null&&mounted)setState(()=>end=d);},child:Text(end==null?'Fin : non renseignée':'Fin : ${dateKey(end!)}'))),if(end!=null)IconButton(onPressed:()=>setState(()=>end=null),icon:const Icon(Icons.clear))]),
+    ],
+    if(sectionIndex==1)...[
     section('Horaires'),DropdownButtonFormField<WorkPattern>(value:pattern,isExpanded:true,items:[for(final p in WorkPattern.values)DropdownMenuItem(value:p,child:Text(patternLabel(p)))],onChanged:(v){if(v!=null)setState(()=>pattern=v);}),
     if(pattern==WorkPattern.weekday)Wrap(spacing:4,children:[for(var i=1;i<=7;i++)FilterChip(label:Text(['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'][i-1]),selected:days.contains(i),onSelected:(v)=>setState(()=>v?days.add(i):days.remove(i)))]),
     if(pattern==WorkPattern.custom)...[field(cycle,'Cycle (M,S,N,J,R)'),const Text('M matin · S après-midi · N nuit · J journée · R repos')],
     for(final k in ShiftKind.values)slot(k),
+    ],
+    if(sectionIndex==2)...[
     section('Rémunération brute'),field(rate,'Taux initial €/h',number:true),
     for(final r in raises)ListTile(title:Text('${euros(r.cents)}/h'),subtitle:Text('À partir du ${dateKey(r.from)}'),trailing:IconButton(onPressed:()=>setState(()=>raises.remove(r)),icon:const Icon(Icons.delete_outline))),
     OutlinedButton.icon(onPressed:addRate,icon:const Icon(Icons.add),label:const Text('Augmentation / nouveau taux daté')),
     field(meal,'Panier repas par poste (€)',number:true),field(cold,'Prime froid par heure (€)',number:true),field(night,'Prime nuit par heure (€)',number:true),field(percent,'Majoration nuit (%)',number:true),
     Row(children:[Expanded(child:OutlinedButton(onPressed:()async{final t=await time(nightStart);if(t!=null&&mounted)setState(()=>nightStart=t);},child:Text('Nuit ${clock(nightStart)}'))),Expanded(child:OutlinedButton(onPressed:()async{final t=await time(nightEnd);if(t!=null&&mounted)setState(()=>nightEnd=t);},child:Text('à ${clock(nightEnd)}')))]),
+    ],
+    if(sectionIndex==3)...[
     section('Versement attendu'),field(payDay,'Jour du mois (1–31)',number:true),
     DropdownButtonFormField<int>(value:payOffset,items:const[DropdownMenuItem(value:0,child:Text('Mois travaillé')),DropdownMenuItem(value:1,child:Text('Mois suivant'))],onChanged:(v){if(v!=null)setState(()=>payOffset=v);}),
     OutlinedButton(onPressed:()async{final t=await time(payTime);if(t!=null&&mounted)setState(()=>payTime=t);},child:Text('Heure indicative : ${clock(payTime)}')),
+    ],
     if(error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error!)),
-    const SizedBox(height:12),FilledButton(onPressed:reading?null:save,child:const Text('Enregistrer le contrat')),
+    const SizedBox(height:12),
+    if(sectionIndex<3)FilledButton.tonal(onPressed:reading?null:()=>setState(()=>sectionIndex++),child:const Text('Continuer')),
+    FilledButton(onPressed:reading?null:save,child:const Text('Enregistrer le contrat')),
   ])));
 }
 
 class PayCountdown extends StatefulWidget {
   final DateTime target;
-  const PayCountdown({super.key,required this.target});
+  final bool compact;
+  const PayCountdown({super.key,required this.target,this.compact=false});
   @override
   State<PayCountdown> createState()=>_PayCountdownState();
 }
@@ -118,6 +134,6 @@ class _PayCountdownState extends State<PayCountdown>{
     final d=widget.target.difference(DateTime.now());
     if(d.isNegative)return const Text('Date indicative atteinte');
     String pad(int n)=>n.toString().padLeft(2,'0');
-    return Text('${d.inDays} j  ${pad(d.inHours%24)}:${pad(d.inMinutes%60)}:${pad(d.inSeconds%60)}',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.bold));
+    return Text('${d.inDays} j  ${pad(d.inHours%24)}:${pad(d.inMinutes%60)}:${pad(d.inSeconds%60)}',style:(widget.compact?Theme.of(context).textTheme.titleMedium:Theme.of(context).textTheme.headlineSmall)?.copyWith(fontWeight:FontWeight.bold));
   });
 }

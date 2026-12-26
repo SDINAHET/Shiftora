@@ -55,3 +55,7 @@ Le workflow construit `shiftora-v0.3.0-debug-apk`, avec checksum, sans release, 
 - Import Android PDF ou image via ML Kit embarqué : maximum 20 Mo, 6 pages PDF, reconnaissance des champs explicitement libellés, validation manuelle obligatoire. Pas de stockage du document source.
 - Calcul indicatif : pas de paie réglementaire, cotisations, heures supplémentaires, IFM/ICCP ou gestion complète des conventions. Hors ligne, aucune API payante.
 - APK debug GitHub Actions, non destiné à la distribution commerciale. Sauvegarder le JSON avant désinstallation.
+
+## Bêta 0.5 – Accueil Zen
+
+Accueil compact : rémunération projetée, montant réel, heures, dernier mois, paie et prochain poste réunis sur un écran courant (360 × 720 dp). Thème vert sauge, mode sombre automatique, accès rapide en un geste, contrat éditable en quatre sections. Défilement de secours pour petits écrans et gros texte. APK de test Android ARM64, vérification de signature en CI. Les signatures debug des builds CI peuvent différer : sauvegarder les données avant toute désinstallation.
