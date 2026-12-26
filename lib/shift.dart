@@ -7,6 +7,8 @@ class Shift {
   final int start, end, pause, rateCents;
   final bool recorded;
   final int? elapsedMinutes;
+  final String? contractId;
+  final bool rateOverride, mealEligible, coldEligible;
 
   const Shift({
     required this.id,
@@ -18,6 +20,10 @@ class Shift {
     required this.rateCents,
     this.recorded = false,
     this.elapsedMinutes,
+    this.contractId,
+    this.rateOverride=false,
+    this.mealEligible=true,
+    this.coldEligible=true,
   });
 
   int get durationMinutes =>
@@ -34,6 +40,8 @@ class Shift {
         'pause': pause,
         'rateCents': rateCents,
         'recorded': recorded,
+        if(contractId!=null) 'contractId':contractId!,
+        'rateOverride':rateOverride,'mealEligible':mealEligible,'coldEligible':coldEligible,
         if (elapsedMinutes != null) 'elapsedMinutes': elapsedMinutes!,
       };
 
@@ -47,6 +55,8 @@ class Shift {
         rateCents: json['rateCents'] as int,
         recorded: json['recorded'] as bool? ?? false,
         elapsedMinutes: json['elapsedMinutes'] as int?,
+        contractId:json['contractId'] as String?,rateOverride:json['rateOverride'] as bool? ?? false,
+        mealEligible:json['mealEligible'] as bool? ?? true,coldEligible:json['coldEligible'] as bool? ?? true,
       );
 }
 
@@ -120,3 +130,34 @@ String shiftsCsv(Iterable<Shift> shifts) {
       '${dateKey(s.day)};${s.recorded?"Pointage":"Planning"};${s.kind.name};${clock(s.start)};${clock(s.end)};${s.pause};${s.paidMinutes};${(s.grossCents/100).toStringAsFixed(2).replaceAll(".",",")}'
   ].join('\n');
 }
+
+DateTime shiftStart(Shift shift) => DateTime(
+    shift.day.year, shift.day.month, shift.day.day,
+    shift.start ~/ 60, shift.start % 60);
+
+DateTime shiftEnd(Shift shift) {
+  if (shift.elapsedMinutes != null) {
+    return shiftStart(shift).add(Duration(minutes: shift.elapsedMinutes!));
+  }
+  return DateTime(shift.day.year, shift.day.month,
+      shift.day.day + (shift.end < shift.start ? 1 : 0),
+      shift.end ~/ 60, shift.end % 60);
+}
+
+/// Only compare records of the same kind (planned OR actually worked).
+bool overlaps(Shift a, Shift b) =>
+    a.id != b.id && a.recorded == b.recorded &&
+    shiftStart(a).isBefore(shiftEnd(b)) && shiftStart(b).isBefore(shiftEnd(a));
+
+Shift recordFromPlan(Shift plan, String id) => Shift(
+    id:id, day:plan.day, kind:plan.kind, start:plan.start, end:plan.end,
+    pause:plan.pause, rateCents:plan.rateCents, recorded:true,contractId:plan.contractId,rateOverride:plan.rateOverride,mealEligible:plan.mealEligible,coldEligible:plan.coldEligible);
+
+/// Reject corrupt backup records before persisting.
+bool validShift(Shift s) =>
+    s.id.isNotEmpty && s.id.length <= 200 &&
+    s.day.year >= 2000 && s.day.year <= 2100 &&
+    s.start >= 0 && s.start < 1440 && s.end >= 0 && s.end < 1440 &&
+    s.durationMinutes > 0 && s.durationMinutes < 1440 &&
+    s.pause >= 0 && s.pause < s.durationMinutes &&
+    s.rateCents >= 0 && s.rateCents <= 1000000;

@@ -2,27 +2,61 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shiftora/main.dart';
+import 'package:shiftora/shift.dart';
+
+void size(WidgetTester tester) {
+  tester.view.physicalSize=const Size(420,900);
+  tester.view.devicePixelRatio=1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
 
 void main() {
-  testWidgets('empty calendar and clock navigation', (tester) async {
-    tester.view.physicalSize = const Size(420, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('dashboard, clock persists after app restart', (tester) async {
+    size(tester);
     SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    await tester.pumpWidget(Shiftora(prefs: prefs));
+    final prefs=await SharedPreferences.getInstance();
+    await tester.pumpWidget(Shiftora(prefs:prefs));
     await tester.pumpAndSettle();
-    expect(find.text('Prochain poste'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Générer un cycle'), 200, scrollable:find.byType(Scrollable).first);
-    expect(find.text('Générer un cycle'), findsOneWidget);
-    await tester.tap(find.text('Pointage').last);
+    expect(find.text('Votre journée'), findsOneWidget);
+    expect(find.text('Saisir mes heures'), findsOneWidget);
+    await tester.tap(find.text('Heures').last);
     await tester.pumpAndSettle();
-    expect(find.text('Démarrer le poste'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Démarrer le poste'), 200, scrollable:find.byType(Scrollable).first);
     await tester.tap(find.text('Démarrer le poste'));
     await tester.pumpAndSettle();
     expect(find.text('Terminer et enregistrer'), findsOneWidget);
-    expect(prefs.getString('shiftora.v2'), isNotNull);
+    expect(prefs.getString('shiftora.v2'), contains('activeStart'));
     await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(Shiftora(prefs:prefs));
+    await tester.pumpAndSettle();
+    expect(find.text('Pointage en cours'), findsOneWidget);
+    await tester.tap(find.text('Heures').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Terminer et enregistrer'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('manual hours saved without a running timer', (tester) async {
+    size(tester);
+    Shift? result;
+    final yesterday=DateTime.now().subtract(const Duration(days:2));
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>FilledButton(
+      onPressed:() async {
+        result=await showModalBottomSheet<Shift>(context:context,isScrollControlled:true,
+          builder:(_)=>ShiftEditor(day:yesterday,manual:true,defaultRate:1500,defaultPause:30));
+      },
+      child:const Text('Saisie'),
+    )))));
+    await tester.tap(find.text('Saisie'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saisie manuelle des heures'),findsOneWidget);
+    await tester.ensureVisible(find.text('Enregistrer'));
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(result,isNotNull);
+    expect(result!.recorded,isTrue);
+    expect(result!.paidMinutes,450);
+    expect(result!.grossCents,11250);
   });
 }

@@ -35,4 +35,14 @@ void main() {
     final old=s.toJson()..remove('recorded')..remove('elapsedMinutes');
     expect(Shift.fromJson(old).recorded,isFalse);
   });
+  test('manual actual record never overlaps its planned counterpart', () {
+    final plan=Shift(id:'p',day:DateTime(2027,1,1),kind:ShiftKind.night,start:1320,end:360,pause:30,rateCents:1500);
+    final actual=recordFromPlan(plan,'actual-a');
+    expect(actual.recorded,isTrue);
+    expect(overlaps(plan,actual),isFalse);
+    expect(overlaps(actual,recordFromPlan(plan,'actual-b')),isTrue);
+    final next=Shift(id:'next',day:DateTime(2027,1,2),kind:ShiftKind.morning,start:300,end:480,pause:0,rateCents:1500,recorded:true);
+    expect(overlaps(actual,next),isTrue);
+    expect(validShift(actual),isTrue);
+  });
 }

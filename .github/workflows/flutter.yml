@@ -3,7 +3,7 @@ on:
   push:
     branches:
       - main
-      - 'feat/android-beta-v0.2'
+      - 'feat/android-beta-v0.4'
   pull_request:
   workflow_dispatch:
 permissions:
@@ -28,6 +28,37 @@ jobs:
           cache: true
       - name: Generate Android project
         run: flutter create --platforms=android --org fr.shiftora --project-name shiftora --no-pub .
+      - name: Apply Shiftora Android branding
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cp tools/shiftora_icon.xml android/app/src/main/res/drawable/shiftora_icon.xml
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text()
+          assert 'android:icon="@mipmap/ic_launcher"' in s
+          s=s.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@drawable/shiftora_icon"')
+          s=s.replace('android:label="shiftora"', 'android:label="Shiftora"')
+          p.write_text(s)
+          PYCODE
+      - name: Configure local Android OCR
+        run: |
+          cp tools/MainActivity.kt "$(find android/app/src/main/kotlin -name MainActivity.kt -print -quit)"
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('android/app/build.gradle.kts')
+          if p.exists():
+              s=p.read_text()
+              assert 'minSdk = flutter.minSdkVersion' in s
+              s=s.replace('minSdk = flutter.minSdkVersion','minSdk = 23')
+              p.write_text(s+'\ndependencies { implementation("com.google.mlkit:text-recognition:16.0.1") }\n')
+          else:
+              p=Path('android/app/build.gradle')
+              s=p.read_text()
+              assert 'minSdkVersion flutter.minSdkVersion' in s
+              s=s.replace('minSdkVersion flutter.minSdkVersion','minSdkVersion 23')
+              p.write_text(s+"\ndependencies { implementation 'com.google.mlkit:text-recognition:16.0.1' }\n")
+          PYCODE
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
@@ -35,13 +66,13 @@ jobs:
         run: flutter build apk --debug
       - name: Prepare test artifact
         run: |
-          cp build/app/outputs/flutter-apk/app-debug.apk shiftora-v0.2.0-debug.apk
-          sha256sum shiftora-v0.2.0-debug.apk > SHA256SUMS.txt
+          cp build/app/outputs/flutter-apk/app-debug.apk shiftora-v0.4.0-debug.apk
+          sha256sum shiftora-v0.4.0-debug.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: shiftora-v0.2.0-debug-apk
+          name: shiftora-v0.4.0-debug-apk
           path: |
-            shiftora-v0.2.0-debug.apk
+            shiftora-v0.4.0-debug.apk
             SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7
