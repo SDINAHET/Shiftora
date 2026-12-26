@@ -476,9 +476,9 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       const SizedBox(height:3),
       Text(value,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:17,fontWeight:FontWeight.w700,color:color??Theme.of(context).colorScheme.onSurface)),
     ]);
-  Widget compactCard(Widget child,{VoidCallback? onTap})=>Card(child:InkWell(borderRadius:BorderRadius.circular(15),onTap:onTap,child:Padding(padding:const EdgeInsets.all(13),child:child)));
+  Widget compactCard(Widget child,{VoidCallback? onTap})=>Card(child:InkWell(borderRadius:BorderRadius.circular(15),onTap:onTap,child:Padding(padding:const EdgeInsets.all(10),child:child)));
   Widget compactLink({required IconData icon,required String title,required String detail,required VoidCallback onTap})=>InkWell(
-    borderRadius:BorderRadius.circular(10),onTap:onTap,child:Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Row(children:[
+    borderRadius:BorderRadius.circular(10),onTap:onTap,child:Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Row(children:[
     Container(width:32,height:32,decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondaryContainer,borderRadius:BorderRadius.circular(9)),child:Icon(icon,color:Theme.of(context).colorScheme.onSecondaryContainer,size:19)),
     const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text(title,style:TextStyle(fontSize:11,fontWeight:FontWeight.w500,color:Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -495,11 +495,11 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         final events=onDay(day);
         return Semantics(button:true,label:'${day.day} ${months[day.month-1]}, ${events.length} postes',child:InkWell(
           onTap:()=>goTo(1,date:day),borderRadius:BorderRadius.circular(10),
-          child:Container(margin:const EdgeInsets.symmetric(horizontal:1),padding:const EdgeInsets.symmetric(vertical:5),decoration:BoxDecoration(color:today?colors.primaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(10)),
+          child:Container(margin:const EdgeInsets.symmetric(horizontal:1),padding:const EdgeInsets.symmetric(vertical:2),decoration:BoxDecoration(color:today?colors.primaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(10)),
           child:Column(mainAxisSize:MainAxisSize.min,children:[
             Text(['L','M','M','J','V','S','D'][i],style:TextStyle(fontSize:10,color:colors.onSurfaceVariant)),
             Text('${day.day}',style:TextStyle(fontSize:14,fontWeight:today?FontWeight.w800:FontWeight.w500,color:colors.onSurface)),
-            const SizedBox(height:3),
+            const SizedBox(height:2),
             Container(width:5,height:5,decoration:BoxDecoration(shape:BoxShape.circle,color:events.isEmpty?Colors.transparent:kindColor(events.first.kind))),
           ])),
         ));
@@ -526,7 +526,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Future<void> showPayments() async {
     await showModalBottomSheet<void>(context:context,isScrollControlled:true,showDragHandle:true,builder:(ctx)=>SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(20,0,20,20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text('Prochaines paies',style:Theme.of(ctx).textTheme.titleLarge),
-      const SizedBox(height:12),...contracts.map((c)=>Padding(padding:const EdgeInsets.only(bottom:8),child:paymentCard(c))),
+      const SizedBox(height:8),...contracts.map((c)=>Padding(padding:const EdgeInsets.only(bottom:8),child:paymentCard(c))),
     ]))));
   }
   Widget dashboard() {
@@ -551,22 +551,22 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         ])),
         if(activeStart!=null)TextButton.icon(onPressed:()=>goTo(2),icon:const Icon(Icons.timelapse,size:18),label:const Text('Pointage en cours')),
       ]),
-      const SizedBox(height:12),
-      Card(color:const Color(0xff163d42),child:InkWell(borderRadius:BorderRadius.circular(15),onTap:()=>goTo(3,date:now),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      const SizedBox(height:8),
+      Card(color:const Color(0xff163d42),child:InkWell(borderRadius:BorderRadius.circular(15),onTap:()=>goTo(3,date:now),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[Expanded(child:Text('${months[now.month-1]} · Brut projeté',style:const TextStyle(color:light,fontSize:12,fontWeight:FontWeight.w500))),const Icon(Icons.arrow_outward,color:light,size:17)]),
         const SizedBox(height:4),
-        Text(euros(forecast.gross),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:32,height:1.15,fontWeight:FontWeight.w800,letterSpacing:-1.1,color:Colors.white)),
+        Text(euros(forecast.gross),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:30,height:1.12,fontWeight:FontWeight.w800,letterSpacing:-1.1,color:Colors.white)),
         Text('Réel saisi : ${euros(actual.gross)}',style:const TextStyle(color:light,fontSize:12)),
-        const SizedBox(height:12),
+        const SizedBox(height:8),
         ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:forecast.minutes==0?0.0:(actual.minutes/forecast.minutes).clamp(0,1).toDouble(),backgroundColor:const Color(0xff335b5e),color:const Color(0xff9ee4c5),minHeight:5)),
-        const SizedBox(height:9),
+        const SizedBox(height:7),
         Row(children:[
           Expanded(child:miniValue('Heures réelles',hours(actual.minutes),color:Colors.white,labelColor:light)),
           Expanded(child:miniValue('Total prévu',hours(forecast.minutes),color:Colors.white,labelColor:light)),
           Expanded(child:miniValue('${months[prev.month-1]} réel',euros(prevPay.gross),color:Colors.white,labelColor:light)),
         ]),
       ])))),
-      const SizedBox(height:9),
+      const SizedBox(height:7),
       compactCard(Row(children:[
         Container(width:40,height:40,decoration:BoxDecoration(color:colors.secondaryContainer,borderRadius:BorderRadius.circular(13)),child:Icon(Icons.account_balance_wallet_outlined,color:colors.onSecondaryContainer,size:21)),
         const SizedBox(width:11),
@@ -579,15 +579,15 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
           ],
         ])),const Icon(Icons.chevron_right,size:19),
       ]),onTap:payment==null?()=>goTo(4):showPayments),
-      const SizedBox(height:9),
+      const SizedBox(height:7),
       compactCard(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         weekOverview(now),
-        const Divider(height:10),
+        const Divider(height:6),
         compactLink(icon:Icons.calendar_month_outlined,title:next!=null&&shiftStart(next).isBefore(now)?'Poste en cours (planning)':'Prochain poste',detail:next==null?'Aucun poste prévu':'${next.day.day} ${months[next.day.month-1]} · ${clock(next.start)}–${clock(next.end)}',onTap:()=>goTo(1,date:next?.day??now)),
-        const Divider(height:8),
+        const Divider(height:5),
         compactLink(icon:Icons.check_circle_outline,title:'Aujourd’hui',detail:todayActual.minutes>0?'${hours(todayActual.minutes)} enregistrées · ${euros(todayActual.gross)}':today.isEmpty?'Aucune heure enregistrée':'${today.length} poste(s) au planning',onTap:()=>goTo(1,date:now)),
       ])),
-      const SizedBox(height:9),
+      const SizedBox(height:7),
       FilledButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(),icon:const Icon(Icons.edit_calendar_outlined,size:20),label:const Text('Saisir mes heures'),style:FilledButton.styleFrom(minimumSize:const Size(0,50),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15)))),
       const SizedBox(height:5),
       Center(child:TextButton.icon(onPressed:()=>goTo(2,date:now),icon:const Icon(Icons.timer_outlined,size:18),label:Text(activeStart!=null?'Voir le chronomètre':'Chronomètre'))),
@@ -699,7 +699,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       title: Row(children:[
         const ShiftoraMark(size:32),
         const SizedBox(width:8),
-        const Text('shiftora',style:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-0.8,fontSize:22)),
+        const Flexible(child:FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerLeft,child:Text('shiftora',style:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-0.8,fontSize:22)))),
       ]),
       actions: [
         PopupMenuButton<ThemeMode>(
