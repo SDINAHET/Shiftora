@@ -8,8 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'shift.dart';
 import 'contract.dart';
 import 'contracts_ui.dart';
+import 'brand.dart';
 
-const brand = Color(0xff22695f);
+const brand = Color(0xff24675e);
 const months = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const weekdays = ['L','M','M','J','V','S','D'];
 
@@ -33,20 +34,35 @@ Future<void> main() async {
   runApp(Shiftora(prefs: prefs));
 }
 
-class Shiftora extends StatelessWidget {
+class Shiftora extends StatefulWidget {
   final SharedPreferences prefs;
   const Shiftora({super.key, required this.prefs});
+  @override
+  State<Shiftora> createState()=>_ShiftoraState();
+}
+class _ShiftoraState extends State<Shiftora>{
+  late ThemeMode appearance;
+  @override
+  void initState(){
+    super.initState();
+    appearance=ThemeMode.values.where((m)=>m.name==widget.prefs.getString('shiftora.theme')).firstOrNull??ThemeMode.system;
+  }
+  Future<void> setAppearance(ThemeMode mode)async{
+    if(!mounted)return;
+    setState(()=>appearance=mode);
+    await widget.prefs.setString('shiftora.theme',mode.name);
+  }
 
   ThemeData theme(Brightness brightness) {
     final dark=brightness==Brightness.dark;
     final colors = ColorScheme.fromSeed(seedColor: brand, brightness: brightness);
     final base=ThemeData(useMaterial3:true,colorScheme:colors,fontFamily:'Roboto');
     return base.copyWith(
-      scaffoldBackgroundColor: dark ? const Color(0xff101d1c) : const Color(0xfff3f6f3),
-      appBarTheme: AppBarTheme(backgroundColor:dark?const Color(0xff101d1c):const Color(0xfff3f6f3),surfaceTintColor:Colors.transparent,elevation:0,toolbarHeight:52),
-      cardTheme: CardThemeData(color:dark?const Color(0xff1a2927):Colors.white,elevation:0,margin:EdgeInsets.zero,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),
+      scaffoldBackgroundColor: dark ? const Color(0xff111c20) : const Color(0xfff3f5f6),
+      appBarTheme: AppBarTheme(backgroundColor:dark?const Color(0xff111c20):const Color(0xfff3f5f6),surfaceTintColor:Colors.transparent,elevation:0,toolbarHeight:52),
+      cardTheme: CardThemeData(color:dark?const Color(0xff1d2b30):Colors.white,elevation:0,margin:EdgeInsets.zero,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15))),
       inputDecorationTheme: InputDecorationTheme(filled:true,contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:12),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none)),
-      navigationBarTheme: NavigationBarThemeData(height:68,backgroundColor:dark?const Color(0xff1a2927):Colors.white,indicatorColor:colors.secondaryContainer,indicatorShape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),labelTextStyle:WidgetStateProperty.all(const TextStyle(fontSize:11,fontWeight:FontWeight.w600))),
+      navigationBarTheme: NavigationBarThemeData(height:68,backgroundColor:dark?const Color(0xff1d2b30):Colors.white,indicatorColor:colors.secondaryContainer,indicatorShape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),labelTextStyle:WidgetStateProperty.all(const TextStyle(fontSize:11,fontWeight:FontWeight.w600))),
       dividerTheme: DividerThemeData(color:colors.outlineVariant.withValues(alpha:.5),space:16),
     );
   }
@@ -60,13 +76,16 @@ class Shiftora extends StatelessWidget {
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: theme(Brightness.light),
     darkTheme: theme(Brightness.dark),
-    home: CalendarScreen(prefs: prefs),
+    themeMode: appearance,
+    home: CalendarScreen(prefs: widget.prefs,appearance:appearance,onAppearance:setAppearance),
   );
 }
 
 class CalendarScreen extends StatefulWidget {
   final SharedPreferences prefs;
-  const CalendarScreen({super.key, required this.prefs});
+  final ThemeMode appearance;
+  final ValueChanged<ThemeMode> onAppearance;
+  const CalendarScreen({super.key, required this.prefs,required this.appearance,required this.onAppearance});
   @override
   State<CalendarScreen> createState() => _CalendarScreenState();
 }
@@ -457,14 +476,36 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       const SizedBox(height:3),
       Text(value,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:17,fontWeight:FontWeight.w700,color:color??Theme.of(context).colorScheme.onSurface)),
     ]);
-  Widget compactCard(Widget child,{VoidCallback? onTap})=>Card(child:InkWell(borderRadius:BorderRadius.circular(20),onTap:onTap,child:Padding(padding:const EdgeInsets.all(13),child:child)));
-  Widget compactLink({required IconData icon,required String title,required String detail,required VoidCallback onTap})=>compactCard(Row(children:[
-    Container(width:40,height:40,decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondaryContainer,borderRadius:BorderRadius.circular(13)),child:Icon(icon,color:Theme.of(context).colorScheme.onSecondaryContainer,size:21)),
-    const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text(title,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600)),
-      Text(detail,style:const TextStyle(fontSize:15,fontWeight:FontWeight.w700),maxLines:2,overflow:TextOverflow.ellipsis),
+  Widget compactCard(Widget child,{VoidCallback? onTap})=>Card(child:InkWell(borderRadius:BorderRadius.circular(15),onTap:onTap,child:Padding(padding:const EdgeInsets.all(13),child:child)));
+  Widget compactLink({required IconData icon,required String title,required String detail,required VoidCallback onTap})=>InkWell(
+    borderRadius:BorderRadius.circular(10),onTap:onTap,child:Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Row(children:[
+    Container(width:32,height:32,decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondaryContainer,borderRadius:BorderRadius.circular(9)),child:Icon(icon,color:Theme.of(context).colorScheme.onSecondaryContainer,size:19)),
+    const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(title,style:TextStyle(fontSize:11,fontWeight:FontWeight.w500,color:Theme.of(context).colorScheme.onSurfaceVariant)),
+      Text(detail,style:const TextStyle(fontSize:14,fontWeight:FontWeight.w700),maxLines:2,overflow:TextOverflow.ellipsis),
     ])),const Icon(Icons.chevron_right,size:19),
-  ]),onTap:onTap);
+  ])));
+  Widget weekOverview(DateTime now){
+    final monday=DateTime(now.year,now.month,now.day-now.weekday+1);
+    final colors=Theme.of(context).colorScheme;
+    return Row(children:[
+      for(var i=0;i<7;i++)Expanded(child:Builder(builder:(context){
+        final day=DateTime(monday.year,monday.month,monday.day+i);
+        final today=dateKey(day)==dateKey(now);
+        final events=onDay(day);
+        return Semantics(button:true,label:'${day.day} ${months[day.month-1]}, ${events.length} postes',child:InkWell(
+          onTap:()=>goTo(1,date:day),borderRadius:BorderRadius.circular(10),
+          child:Container(margin:const EdgeInsets.symmetric(horizontal:1),padding:const EdgeInsets.symmetric(vertical:5),decoration:BoxDecoration(color:today?colors.primaryContainer:Colors.transparent,borderRadius:BorderRadius.circular(10)),
+          child:Column(mainAxisSize:MainAxisSize.min,children:[
+            Text(['L','M','M','J','V','S','D'][i],style:TextStyle(fontSize:10,color:colors.onSurfaceVariant)),
+            Text('${day.day}',style:TextStyle(fontSize:14,fontWeight:today?FontWeight.w800:FontWeight.w500,color:colors.onSurface)),
+            const SizedBox(height:3),
+            Container(width:5,height:5,decoration:BoxDecoration(shape:BoxShape.circle,color:events.isEmpty?Colors.transparent:kindColor(events.first.kind))),
+          ])),
+        ));
+      })),
+    ]);
+  }
   void goTo(int tab,{DateTime? date})=>setState((){
     page=tab;
     if(date!=null){selected=date;month=DateTime(date.year,date.month);}
@@ -511,13 +552,13 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         if(activeStart!=null)TextButton.icon(onPressed:()=>goTo(2),icon:const Icon(Icons.timelapse,size:18),label:const Text('Pointage en cours')),
       ]),
       const SizedBox(height:12),
-      Card(color:const Color(0xff174b44),child:InkWell(borderRadius:BorderRadius.circular(20),onTap:()=>goTo(3,date:now),child:Padding(padding:const EdgeInsets.all(15),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Card(color:const Color(0xff163d42),child:InkWell(borderRadius:BorderRadius.circular(15),onTap:()=>goTo(3,date:now),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[Expanded(child:Text('${months[now.month-1]} · Brut projeté',style:const TextStyle(color:light,fontSize:12,fontWeight:FontWeight.w500))),const Icon(Icons.arrow_outward,color:light,size:17)]),
         const SizedBox(height:4),
         Text(euros(forecast.gross),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:32,height:1.15,fontWeight:FontWeight.w800,letterSpacing:-1.1,color:Colors.white)),
         Text('Réel saisi : ${euros(actual.gross)}',style:const TextStyle(color:light,fontSize:12)),
         const SizedBox(height:12),
-        ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:forecast.minutes==0?0.0:(actual.minutes/forecast.minutes).clamp(0,1).toDouble(),backgroundColor:const Color(0xff34665d),color:const Color(0xffb5e3b8),minHeight:5)),
+        ClipRRect(borderRadius:BorderRadius.circular(8),child:LinearProgressIndicator(value:forecast.minutes==0?0.0:(actual.minutes/forecast.minutes).clamp(0,1).toDouble(),backgroundColor:const Color(0xff335b5e),color:const Color(0xff9ee4c5),minHeight:5)),
         const SizedBox(height:9),
         Row(children:[
           Expanded(child:miniValue('Heures réelles',hours(actual.minutes),color:Colors.white,labelColor:light)),
@@ -539,10 +580,14 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         ])),const Icon(Icons.chevron_right,size:19),
       ]),onTap:payment==null?()=>goTo(4):showPayments),
       const SizedBox(height:9),
-      compactLink(icon:Icons.calendar_month_outlined,title:next!=null&&shiftStart(next).isBefore(now)?'Poste en cours (planning)':'Prochain poste',detail:next==null?'Aucun poste prévu':'${next.day.day} ${months[next.day.month-1]} · ${clock(next.start)}–${clock(next.end)}',onTap:()=>goTo(1,date:next?.day??now)),
+      compactCard(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        weekOverview(now),
+        const Divider(height:10),
+        compactLink(icon:Icons.calendar_month_outlined,title:next!=null&&shiftStart(next).isBefore(now)?'Poste en cours (planning)':'Prochain poste',detail:next==null?'Aucun poste prévu':'${next.day.day} ${months[next.day.month-1]} · ${clock(next.start)}–${clock(next.end)}',onTap:()=>goTo(1,date:next?.day??now)),
+        const Divider(height:8),
+        compactLink(icon:Icons.check_circle_outline,title:'Aujourd’hui',detail:todayActual.minutes>0?'${hours(todayActual.minutes)} enregistrées · ${euros(todayActual.gross)}':today.isEmpty?'Aucune heure enregistrée':'${today.length} poste(s) au planning',onTap:()=>goTo(1,date:now)),
+      ])),
       const SizedBox(height:9),
-      compactLink(icon:Icons.check_circle_outline,title:'Aujourd’hui',detail:todayActual.minutes>0?'${hours(todayActual.minutes)} enregistrées · ${euros(todayActual.gross)}':today.isEmpty?'Aucune heure enregistrée':'${today.length} poste(s) au planning',onTap:()=>goTo(1,date:now)),
-      const SizedBox(height:14),
       FilledButton.icon(onPressed:saving||loadFailed?null:()=>recordManual(),icon:const Icon(Icons.edit_calendar_outlined,size:20),label:const Text('Saisir mes heures'),style:FilledButton.styleFrom(minimumSize:const Size(0,50),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15)))),
       const SizedBox(height:5),
       Center(child:TextButton.icon(onPressed:()=>goTo(2,date:now),icon:const Icon(Icons.timer_outlined,size:18),label:Text(activeStart!=null?'Voir le chronomètre':'Chronomètre'))),
@@ -652,12 +697,21 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Row(children:[
-        Container(width:32,height:32,decoration:BoxDecoration(color:brand,borderRadius:BorderRadius.circular(10)),
-          child:const Icon(Icons.calendar_today,color:Colors.white,size:19)),
+        const ShiftoraMark(size:32),
         const SizedBox(width:8),
         const Text('shiftora',style:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-0.8,fontSize:22)),
       ]),
       actions: [
+        PopupMenuButton<ThemeMode>(
+          tooltip:'Apparence',
+          icon:Icon(switch(widget.appearance){ThemeMode.system=>Icons.brightness_auto_outlined,ThemeMode.light=>Icons.light_mode_outlined,ThemeMode.dark=>Icons.dark_mode_outlined}),
+          initialValue:widget.appearance,onSelected:widget.onAppearance,
+          itemBuilder:(context)=>const [
+            PopupMenuItem(value:ThemeMode.system,child:ListTile(leading:Icon(Icons.brightness_auto_outlined),title:Text('Système'),dense:true)),
+            PopupMenuItem(value:ThemeMode.light,child:ListTile(leading:Icon(Icons.light_mode_outlined),title:Text('Clair'),dense:true)),
+            PopupMenuItem(value:ThemeMode.dark,child:ListTile(leading:Icon(Icons.dark_mode_outlined),title:Text('Sombre'),dense:true)),
+          ],
+        ),
         IconButton(tooltip:'Sauvegarde',icon:const Icon(Icons.backup_outlined),onPressed:saving||loadFailed?null:backup),
         IconButton(tooltip:'Réglages',icon:const Icon(Icons.settings_outlined),onPressed:settings),
       ],

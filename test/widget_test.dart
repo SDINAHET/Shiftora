@@ -54,6 +54,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('appearance can be changed and survives restart',(tester)async{
+    size(tester);
+    SharedPreferences.setMockInitialValues({});
+    final prefs=await SharedPreferences.getInstance();
+    await tester.pumpWidget(Shiftora(prefs:prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Apparence'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sombre'));
+    await tester.pumpAndSettle();
+    expect(prefs.getString('shiftora.theme'),'dark');
+    expect(Theme.of(tester.element(find.text('Votre journée'))).brightness,Brightness.dark);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(Shiftora(prefs:prefs));
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(find.text('Votre journée'))).brightness,Brightness.dark);
+    await tester.tap(find.byTooltip('Apparence'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clair'));
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(find.text('Votre journée'))).brightness,Brightness.light);
+    expect(prefs.getString('shiftora.theme'),'light');
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('manual hours saved without a running timer', (tester) async {
     size(tester);
     Shift? result;

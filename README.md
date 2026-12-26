@@ -59,3 +59,7 @@ Le workflow construit `shiftora-v0.3.0-debug-apk`, avec checksum, sans release, 
 ## Bêta 0.5 – Accueil Zen
 
 Accueil compact : rémunération projetée, montant réel, heures, dernier mois, paie et prochain poste réunis sur un écran courant (360 × 720 dp). Thème vert sauge, mode sombre automatique, accès rapide en un geste, contrat éditable en quatre sections. Défilement de secours pour petits écrans et gros texte. APK de test Android ARM64, vérification de signature en CI. Les signatures debug des builds CI peuvent différer : sauvegarder les données avant toute désinstallation.
+
+## Bêta 0.6 – Identité Shiftora
+
+Identité originale Shiftora : deux bandes imbriquées représentent les rotations de travail. Icône Android adaptative, marque identique dans l'application. Thème clair, sombre ou système, mémorisé localement. Accueil à cartes regroupées, semaine interactive et accès direct au planning; données et fonctionnalités 0.5 conservées. Aucune publicité ni abonnement actif.
