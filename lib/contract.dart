@@ -119,12 +119,13 @@ int nightPaidMinutes(Shift s,WorkContract c){
   return (count*s.paidMinutes/nominal).round();
 }
 Pay estimatePay(Shift s,WorkContract? c){
-  if(c==null)return Pay(base:s.grossCents,minutes:s.paidMinutes);
+  final meal=s.mealEligible?(s.mealCents??c?.meal??0):0;
+  if(c==null)return Pay(base:s.grossCents,meal:meal,minutes:s.paidMinutes);
   final rate=s.rateOverride?s.rateCents:c.rateOn(s.day);
   final night=nightPaidMinutes(s,c);
   return Pay(base:(s.paidMinutes*rate/60).round(),
     night:(night*(c.nightPerHour+rate*c.nightPercent/100)/60).round(),
-    cold:s.coldEligible?(s.paidMinutes*c.coldPerHour/60).round():0,meal:s.mealEligible?c.meal:0,minutes:s.paidMinutes);
+    cold:s.coldEligible?(s.paidMinutes*c.coldPerHour/60).round():0,meal:meal,minutes:s.paidMinutes);
 }
 List<Shift> forecastShifts(List<Shift> all,DateTime month){
   final entries=all.where((s)=>s.day.year==month.year&&s.day.month==month.month).toList();

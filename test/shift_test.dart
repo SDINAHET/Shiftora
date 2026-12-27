@@ -1,7 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shiftora/shift.dart';
+import 'package:shiftora/contract.dart';
 
 void main() {
+  test('manual meal amount is retained, copied and kept separate from gross',(){
+    final s=Shift(id:'meal',day:DateTime(2027,1,1),kind:ShiftKind.evening,start:780,end:1260,pause:30,rateCents:1250,mealCents:650);
+    final restored=Shift.fromJson(s.toJson());
+    expect(restored.mealCents,650);
+    expect(recordFromPlan(restored,'actual').mealCents,650);
+    expect(estimatePay(restored,null).meal,650);
+    expect(estimatePay(restored,null).gross,9375);
+    expect(estimatePay(Shift.fromJson(s.toJson()..['mealEligible']=false),null).meal,0);
+    expect(estimatePay(Shift.fromJson(s.toJson()..remove('mealCents')),null).meal,0);
+    expect(validShift(Shift.fromJson(s.toJson()..['mealCents']=-1)),isFalse);
+  });
   test('day shift subtracts unpaid breaks and calculates gross cents', () {
     final shift = Shift(id: 'test', day: DateTime(2027,1,1), kind: ShiftKind.morning,
       start: 300, end: 780, pause: 30, rateCents: 1250);

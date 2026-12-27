@@ -2,7 +2,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shiftora/preferences.dart';
 import 'package:shiftora/contract.dart';
 import 'package:shiftora/i18n.dart';
+import 'package:shiftora/i18n_extra.dart';
 void main(){
+  test('20 distinct languages and partial locale placeholders',(){
+    expect(languageNames.length,20);
+    expect(extraLanguageCodes.length,17);
+    final regex=RegExp(r'\{\d+\}');
+    for(final e in extraTranslations.entries){
+      expect(e.value.length,17);
+      expect(translations.containsKey(e.key),isTrue,reason:e.key);
+      for(final v in e.value){
+        expect(v.trim(),isNotEmpty);
+        expect(regex.allMatches(v).map((m)=>m[0]).toSet(),regex.allMatches(e.key).map((m)=>m[0]).toSet());
+      }
+    }
+  });
   test('week starts Monday or Sunday across years',(){
     expect(weekOffset(DateTime(2026,12,27),1),6);
     expect(weekOffset(DateTime(2026,12,27),7),0);

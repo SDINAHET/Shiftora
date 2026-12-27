@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'preferences.dart';
+import 'i18n_extra.dart';
+
+const languageNames=<String,String>{'fr':'Français','en':'English','es':'Español','de':'Deutsch','it':'Italiano','pt':'Português','nl':'Nederlands','pl':'Polski','ro':'Română','sv':'Svenska','da':'Dansk','fi':'Suomi','nb':'Norsk bokmål','cs':'Čeština','tr':'Türkçe','uk':'Українська','ru':'Русский','ar':'العربية','zh':'简体中文','ja':'日本語'};
 
 const translations = <String,List<String>>{
+  "Montant du panier (€)":["Meal allowance amount (€)","Importe del plus de comida (€)"],
+  "17 langues bêta : certains textes restent en anglais.":["17 beta languages: some text remains in English.","17 idiomas beta: algunos textos permanecen en inglés."],
   '{0} j  {1}:{2}:{3}':['{0} d  {1}:{2}:{3}','{0} d  {1}:{2}:{3}'],
   "Abandonner":["Discard","Descartar"],
   "Abandonner ce pointage ?":["Discard this timer?","¿Descartar este registro?"],
@@ -231,7 +236,7 @@ const translations = <String,List<String>>{
   "Données personnelles":["Personal data","Datos personales"],
   "Sauvegarder et restaurer":["Backup and restore","Copia y restauración"],
   "À propos":["About","Acerca de"],
-  "Version bêta 0.7":["Beta version 0.7","Versión beta 0.7"],
+  "Version bêta 0.8":["Beta version 0.8","Versión beta 0.8"],
   "Les données sont stockées sur cet appareil.":["Data is stored on this device.","Los datos se guardan en este dispositivo."],
   "Semaine en cours":["Current week","Semana actual"],
   "Postes prévus":["Planned shifts","Turnos previstos"],
@@ -244,7 +249,9 @@ const translations = <String,List<String>>{
 String tr(BuildContext context,String key,[List<Object?> args=const[]]){
   final lang=Localizations.localeOf(context).languageCode;
   final words=translations[key];
-  var text=words==null||lang=='fr'?key:lang=='es'?words[1]:words[0];
+  final extraIndex=extraLanguageCodes.indexOf(lang);
+  final extra=extraTranslations[key];
+  var text=extraIndex>=0&&extra!=null?extra[extraIndex]:words==null||lang=='fr'?key:lang=='es'?words[1]:words[0];
   final currency=DisplayPreferences.maybeOf(context)?.currency??'EUR';
   if(currency!='EUR')text=text.replaceAll('€',currency);
   return text.replaceAllMapped(RegExp(r'\{(\d+)\}'),(match){final i=int.parse(match[1]!);return i<args.length?args[i].toString():match[0]!;});

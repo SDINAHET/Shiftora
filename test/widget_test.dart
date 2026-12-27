@@ -145,6 +145,27 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('shift presets update hours and meal is editable without a contract',(tester)async{
+    size(tester);
+    Shift? result;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>FilledButton(onPressed:()async{
+      result=await showModalBottomSheet<Shift>(context:context,isScrollControlled:true,builder:(_)=>ShiftEditor(day:DateTime(2027,1,1),defaultMeal:650));
+    },child:const Text('Open'))))));
+    await tester.tap(find.text('Open'));await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<ShiftKind>));await tester.pumpAndSettle();
+    await tester.tap(find.text('Afternoon').last);await tester.pumpAndSettle();
+    expect(find.text('Start 13:00'),findsOneWidget);
+    expect(find.text('End 21:00'),findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<ShiftKind>));await tester.pumpAndSettle();
+    await tester.tap(find.text('Night').last);await tester.pumpAndSettle();
+    expect(find.text('Start 21:00'),findsOneWidget);
+    expect(find.text('End 05:00'),findsOneWidget);
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));await tester.pumpAndSettle();
+    expect(result?.kind,ShiftKind.night);
+    expect(result?.mealCents,650);
+    expect(result?.durationMinutes,480);
+  });
   testWidgets('manual hours saved without a running timer', (tester) async {
     size(tester);
     Shift? result;

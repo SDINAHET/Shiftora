@@ -9,6 +9,7 @@ class Shift {
   final int? elapsedMinutes;
   final String? contractId;
   final bool rateOverride, mealEligible, coldEligible;
+  final int? mealCents; // null preserves historical contract-derived meal
 
   const Shift({
     required this.id,
@@ -23,6 +24,7 @@ class Shift {
     this.contractId,
     this.rateOverride=false,
     this.mealEligible=true,
+    this.mealCents,
     this.coldEligible=true,
   });
 
@@ -41,6 +43,7 @@ class Shift {
         'rateCents': rateCents,
         'recorded': recorded,
         if(contractId!=null) 'contractId':contractId!,
+        if(mealCents!=null) 'mealCents':mealCents!,
         'rateOverride':rateOverride,'mealEligible':mealEligible,'coldEligible':coldEligible,
         if (elapsedMinutes != null) 'elapsedMinutes': elapsedMinutes!,
       };
@@ -55,7 +58,7 @@ class Shift {
         rateCents: json['rateCents'] as int,
         recorded: json['recorded'] as bool? ?? false,
         elapsedMinutes: json['elapsedMinutes'] as int?,
-        contractId:json['contractId'] as String?,rateOverride:json['rateOverride'] as bool? ?? false,
+        contractId:json['contractId'] as String?,mealCents:json['mealCents'] as int?,rateOverride:json['rateOverride'] as bool? ?? false,
         mealEligible:json['mealEligible'] as bool? ?? true,coldEligible:json['coldEligible'] as bool? ?? true,
       );
 }
@@ -95,8 +98,9 @@ List<Shift> generateRotation({
   required int rateCents,
   required int pause,
   required Iterable<Shift> existing,
+  int mealCents=0,
 }) {
-  if(days<1 || days>366 || rotation.pattern.isEmpty || pause<0 || pause>=480 || rateCents<0) {
+  if(days<1 || days>366 || rotation.pattern.isEmpty || pause<0 || pause>=480 || rateCents<0 || mealCents<0 || mealCents>1000000) {
     throw ArgumentError('Invalid rotation parameters');
   }
   final occupied = existing.where((s)=>!s.recorded).map((s)=>dateKey(s.day)).toSet();
@@ -104,11 +108,11 @@ List<Shift> generateRotation({
     for (var i=0; i<days; i++)
       if (rotation.pattern[i % rotation.pattern.length] != null &&
           !occupied.contains(dateKey(DateTime(start.year,start.month,start.day+i))))
-        _rotationShift(DateTime(start.year,start.month,start.day+i), rotation.pattern[i % rotation.pattern.length]!, rateCents, pause)
+        _rotationShift(DateTime(start.year,start.month,start.day+i), rotation.pattern[i % rotation.pattern.length]!, rateCents, pause, mealCents)
   ];
 }
 
-Shift _rotationShift(DateTime date, ShiftKind kind, int rate, int pause) {
+Shift _rotationShift(DateTime date, ShiftKind kind, int rate, int pause, int mealCents) {
   final begin = switch(kind) {
     ShiftKind.morning => 360,
     ShiftKind.evening => 840,
@@ -116,7 +120,7 @@ Shift _rotationShift(DateTime date, ShiftKind kind, int rate, int pause) {
     ShiftKind.other => 540,
   };
   return Shift(id:'rotation-${dateKey(date)}', day:date, kind:kind,
-      start:begin, end:(begin+480)%1440, pause:pause, rateCents:rate);
+      start:begin, end:(begin+480)%1440, pause:pause, rateCents:rate,mealCents:mealCents,mealEligible:mealCents>0);
 }
 
 String shiftsCsv(Iterable<Shift> shifts) {
@@ -151,7 +155,7 @@ bool overlaps(Shift a, Shift b) =>
 
 Shift recordFromPlan(Shift plan, String id) => Shift(
     id:id, day:plan.day, kind:plan.kind, start:plan.start, end:plan.end,
-    pause:plan.pause, rateCents:plan.rateCents, recorded:true,contractId:plan.contractId,rateOverride:plan.rateOverride,mealEligible:plan.mealEligible,coldEligible:plan.coldEligible);
+    pause:plan.pause, rateCents:plan.rateCents, recorded:true,contractId:plan.contractId,rateOverride:plan.rateOverride,mealEligible:plan.mealEligible,mealCents:plan.mealCents,coldEligible:plan.coldEligible);
 
 /// Reject corrupt backup records before persisting.
 bool validShift(Shift s) =>
@@ -160,4 +164,4 @@ bool validShift(Shift s) =>
     s.start >= 0 && s.start < 1440 && s.end >= 0 && s.end < 1440 &&
     s.durationMinutes > 0 && s.durationMinutes < 1440 &&
     s.pause >= 0 && s.pause < s.durationMinutes &&
-    s.rateCents >= 0 && s.rateCents <= 1000000;
+    s.rateCents >= 0 && s.rateCents <= 1000000 && (s.mealCents==null||(s.mealCents!>=0&&s.mealCents!<=1000000));

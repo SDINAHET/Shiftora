@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -49,7 +50,7 @@ class _ShiftoraState extends State<Shiftora>{
   void initState(){
     super.initState();
     language=widget.prefs.getString('shiftora.language')??'system';
-    if(!['system','fr','en','es'].contains(language))language='system';
+    if(language!='system'&&!languageNames.containsKey(language))language='system';
     currency=widget.prefs.getString('shiftora.currency')??'EUR';
     if(!currencies.contains(currency))currency='EUR';
     weekStart=widget.prefs.getInt('shiftora.weekStart')==7?7:1;
@@ -86,7 +87,7 @@ class _ShiftoraState extends State<Shiftora>{
     title: 'Shiftora',
     debugShowCheckedModeBanner: false,
     locale: language=='system'?null:Locale(language),
-    supportedLocales: const [Locale('fr'),Locale('en'),Locale('es')],
+    supportedLocales: [for(final code in languageNames.keys)Locale(code)],
     builder:(context,child)=>DisplayPreferences(language:language,currency:currency,weekStart:weekStart,motion:motion,appearance:appearance,setLanguage:setLanguage,setCurrency:setCurrency,setWeekStart:setWeekStart,setMotion:setMotion,setAppearance:setAppearance,child:child??const SizedBox()),
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: theme(Brightness.light),
@@ -106,8 +107,10 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObserver {
-  List<String> get months=>[tr(context,"Janvier"),tr(context,"Février"),tr(context,"Mars"),tr(context,"Avril"),tr(context,"Mai"),tr(context,"Juin"),tr(context,"Juillet"),tr(context,"Août"),tr(context,"Septembre"),tr(context,"Octobre"),tr(context,"Novembre"),tr(context,"Décembre")];
-  List<String> get weekdays=>[tr(context,"Lun"),tr(context,"Mar"),tr(context,"Mer"),tr(context,"Jeu"),tr(context,"Ven"),tr(context,"Sam"),tr(context,"Dim")];
+  bool get extraLocale=>!['fr','en','es'].contains(Localizations.localeOf(context).languageCode);
+  String get localeCode=>Localizations.localeOf(context).languageCode;
+  List<String> get months=>extraLocale?[for(var m=1;m<=12;m++)DateFormat.MMMM(localeCode).format(DateTime(2024,m))]:[tr(context,"Janvier"),tr(context,"Février"),tr(context,"Mars"),tr(context,"Avril"),tr(context,"Mai"),tr(context,"Juin"),tr(context,"Juillet"),tr(context,"Août"),tr(context,"Septembre"),tr(context,"Octobre"),tr(context,"Novembre"),tr(context,"Décembre")];
+  List<String> get weekdays=>extraLocale?[for(var i=1;i<=7;i++)DateFormat.EEE(localeCode).format(DateTime(2024,1,i))]:[tr(context,"Lun"),tr(context,"Mar"),tr(context,"Mer"),tr(context,"Jeu"),tr(context,"Ven"),tr(context,"Sam"),tr(context,"Dim")];
   int get weekStart=>DisplayPreferences.maybeOf(context)?.weekStart??1;
   late List<Shift> shifts;
   List<WorkContract> contracts=[];
@@ -120,7 +123,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Timer? ticker;
   bool showRecorded = true;
   bool weekView = false;
-  int defaultRate = 1250, defaultPause = 30;
+  int defaultRate = 1250, defaultPause = 30, defaultMeal = 0;
 
   @override
   void initState() {
@@ -142,7 +145,8 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     }
     try {
       final defaults=jsonDecode(widget.prefs.getString('shiftora.defaults') ?? '{}') as Map;
-      final rate=defaults['rate']; final pause=defaults['pause'];
+      final rate=defaults['rate']; final pause=defaults['pause']; final meal=defaults['meal'];
+      if(meal is int && meal>=0 && meal<=1000000) defaultMeal=meal;
       if(rate is int && rate>=0 && rate<=1000000) defaultRate=rate;
       if(pause is int && pause>=0 && pause<480) defaultPause=pause;
     } catch(_) { /* Use safe defaults if only preferences are invalid. */ }
@@ -196,7 +200,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Future<void> edit([Shift? current]) async {
     final result = await showModalBottomSheet<Shift>(
       context: context, isScrollControlled: true,
-      builder: (context) => ShiftEditor(day: current?.day ?? selected, current: current, defaultRate:defaultRate,defaultPause:defaultPause,existing:shifts,contracts:contracts),
+      builder: (context) => ShiftEditor(day: current?.day ?? selected, current: current, defaultRate:defaultRate,defaultPause:defaultPause,defaultMeal:defaultMeal,existing:shifts,contracts:contracts),
     );
     if (result != null && mounted) {
       await saveShift(result);
@@ -349,7 +353,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Future<void> applyRotation() async {
     final proposed = await showModalBottomSheet<List<Shift>>(
       context: context, isScrollControlled: true,
-      builder: (context) => RotationEditor(day: selected, existing: shifts, defaultRate:defaultRate,defaultPause:defaultPause),
+      builder: (context) => RotationEditor(day: selected, existing: shifts, defaultRate:defaultRate,defaultPause:defaultPause,defaultMeal:defaultMeal),
     );
     if (!mounted || proposed == null || proposed.isEmpty) return;
     if (await persist([...shifts, ...proposed]) && mounted) {
@@ -376,7 +380,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         id:'clock-${start.microsecondsSinceEpoch}', day:DateTime(start.year,start.month,start.day),
         kind:ShiftKind.other,start:minutesOf(start),end:minutesOf(end),pause:0,rateCents:defaultRate,
         recorded:true,elapsedMinutes:elapsed,
-      ), clocking:true,existing:shifts,contracts:contracts),
+      ), clocking:true,defaultMeal:defaultMeal,existing:shifts,contracts:contracts),
     );
     if (!mounted || result == null) return;
     await saveShift(result,finishClock:true);
@@ -463,7 +467,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       context: context, isScrollControlled: true,
       builder: (context) => ShiftEditor(
         day: day ?? DateTime.now(), current: draft,
-        manual: true, defaultRate: defaultRate, defaultPause: defaultPause,existing:shifts,contracts:contracts,
+        manual: true, defaultRate: defaultRate, defaultPause: defaultPause,defaultMeal:defaultMeal,existing:shifts,contracts:contracts,
       ),
     );
     if (!mounted || result == null) return;
@@ -677,13 +681,13 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Future<void> workSettings() async {
     final value=await showModalBottomSheet<List<int>>(
       context:context,isScrollControlled:true,
-      builder:(context)=>SettingsEditor(rate:defaultRate,pause:defaultPause),
+      builder:(context)=>SettingsEditor(rate:defaultRate,pause:defaultPause,meal:defaultMeal),
     );
     if(!mounted||value==null)return;
     try {
-      final ok=await widget.prefs.setString('shiftora.defaults',jsonEncode({'rate':value[0],'pause':value[1]}));
+      final ok=await widget.prefs.setString('shiftora.defaults',jsonEncode({'rate':value[0],'pause':value[1],'meal':value[2]}));
       if(!ok) throw StateError('Storage error');
-      if(mounted)setState((){defaultRate=value[0];defaultPause=value[1];});
+      if(mounted)setState((){defaultRate=value[0];defaultPause=value[1];defaultMeal=value[2];});
     } catch(_) {
       if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Impossible de sauvegarder les réglages."))));
     }
@@ -795,10 +799,10 @@ class ShiftEditor extends StatefulWidget {
   final DateTime day;
   final Shift? current;
   final bool clocking, manual;
-  final int defaultRate,defaultPause;
+  final int defaultRate,defaultPause,defaultMeal;
   final List<Shift> existing;
   final List<WorkContract> contracts;
-  const ShiftEditor({super.key, required this.day, this.current, this.clocking = false,this.manual=false,this.defaultRate=1250,this.defaultPause=30,this.existing=const[],this.contracts=const[]});
+  const ShiftEditor({super.key, required this.day, this.current, this.clocking = false,this.manual=false,this.defaultRate=1250,this.defaultPause=30,this.defaultMeal=0,this.existing=const[],this.contracts=const[]});
   @override
   State<ShiftEditor> createState() => _ShiftEditorState();
 }
@@ -807,12 +811,28 @@ class _ShiftEditorState extends State<ShiftEditor> {
   late ShiftKind kind;
   late DateTime day;
   late int start, end;
-  late TextEditingController pause, rate;
+  late TextEditingController pause, rate, meal;
   String? contractId;
   bool overrideRate=false,mealEligible=true,coldEligible=true;
   WorkContract? get contract=>widget.contracts.where((c)=>c.id==contractId).firstOrNull;
   void syncRate(){if(contract!=null&&!overrideRate)rate.text=(contract!.rateOn(day)/100).toStringAsFixed(2);}
-  void chooseContract(String? id){contractId=id;overrideRate=false;syncRate();}
+  void applyKind(ShiftKind value){
+    kind=value;
+    if(widget.clocking)return; // measured times must remain intact
+    final slot=contract?.slots[value]??switch(value){
+      ShiftKind.morning=>Slot(300,780,widget.defaultPause),
+      ShiftKind.evening=>Slot(780,1260,widget.defaultPause),
+      ShiftKind.night=>Slot(1260,300,widget.defaultPause),
+      ShiftKind.other=>Slot(540,1020,widget.defaultPause),
+    };
+    start=slot.start;end=slot.end;pause.text='${slot.pause}';
+  }
+  void chooseContract(String? id){
+    contractId=id;overrideRate=false;syncRate();
+    final amount=contract?.meal??widget.defaultMeal;
+    meal.text=(amount/100).toStringAsFixed(2);mealEligible=amount>0;
+    if(contract!=null&&!widget.clocking)applyKind(kind);
+  }
   String? error;
   @override
   void initState() {
@@ -826,9 +846,13 @@ class _ShiftEditorState extends State<ShiftEditor> {
     final active=widget.contracts.where((c)=>c.covers(day)).toList();
     if(contractId==null&&(s==null||widget.clocking)&&active.length==1)contractId=active.first.id;
     if(contract?.covers(day)!=true)contractId=null;syncRate();
+    final amount=s?.mealCents??contract?.meal??((s==null||widget.clocking)?widget.defaultMeal:0);
+    meal=TextEditingController(text:(amount/100).toStringAsFixed(2));
+    mealEligible=(s?.mealEligible??true)&&amount>0;
+    if(s==null&&contract!=null)applyKind(kindOn(contract!,day)??kind);
   }
   @override
-  void dispose() { pause.dispose(); rate.dispose(); super.dispose(); }
+  void dispose() { pause.dispose(); rate.dispose(); meal.dispose(); super.dispose(); }
 
   Future<void> pick(bool beginning) async {
     final value = beginning ? start : end;
@@ -847,15 +871,16 @@ class _ShiftEditorState extends State<ShiftEditor> {
   void save() {
     final p=int.tryParse(pause.text);
     final r=double.tryParse(rate.text.replaceAll(',','.'));
+    final m=mealEligible?double.tryParse(meal.text.replaceAll(',','.')):0.0;
     final original = widget.current;
     final elapsed = original != null && original.recorded && dateKey(day)==dateKey(original.day) && start == original.start && end == original.end ? original.elapsedMinutes : null;
     final duration=elapsed ?? (end<start ? end+1440-start : end-start);
-    if (p==null || p<0 || p>=duration || r==null || !r.isFinite || r<0 || r>10000) {
+    if (p==null || p<0 || p>=duration || r==null || !r.isFinite || r<0 || r>10000 || m==null || !m.isFinite || m<0 || m>10000) {
       setState(() => error=tr(context,"Vérifiez les horaires, la pause et le taux horaire."));
       return;
     }
     final actual=widget.manual || original?.recorded==true;
-    final result=Shift(id: widget.current?.id ?? DateTime.now().microsecondsSinceEpoch.toString(), day: day, kind: kind, start: start,end:end,pause:p,rateCents:(r*100).round(), recorded:actual, elapsedMinutes:elapsed,contractId:contractId,rateOverride:overrideRate,mealEligible:mealEligible,coldEligible:coldEligible);
+    final result=Shift(id: widget.current?.id ?? DateTime.now().microsecondsSinceEpoch.toString(), day: day, kind: kind, start: start,end:end,pause:p,rateCents:(r*100).round(), recorded:actual, elapsedMinutes:elapsed,contractId:contractId,rateOverride:overrideRate,mealEligible:mealEligible,mealCents:(m*100).round(),coldEligible:coldEligible);
     // A real record cannot describe a future day or future local end time.
     if(actual && !widget.clocking && shiftEnd(result).isAfter(DateTime.now())) {
       setState(()=>error=tr(context,"Pour les heures futures, utilisez le planning. Sélectionnez une journée terminée."));
@@ -879,20 +904,25 @@ class _ShiftEditorState extends State<ShiftEditor> {
       DropdownButtonFormField<ShiftKind>(value: kind,
         decoration: InputDecoration(labelText: tr(context,"Type de poste")),
         items: ShiftKind.values.map((k) => DropdownMenuItem(value:k,child:Text(kindLabel(context,k)))).toList(),
-        onChanged: (v) { if(v!=null) setState(()=>kind=v); }),
+        onChanged: (v) { if(v!=null) setState(()=>applyKind(v)); }),
+      const SizedBox(height:8),
       Row(children:[Expanded(child:OutlinedButton(onPressed:widget.clocking?null:()=>pick(true),child:Text(tr(context,"Début {0}",[clock(start)])))),
         const SizedBox(width:8), Expanded(child:OutlinedButton(onPressed:widget.clocking?null:()=>pick(false),child:Text(tr(context,"Fin {0}",[clock(end)]))))]),
+      const SizedBox(height:8),
       TextField(controller:pause,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(context,"Pause non rémunérée (min)"))),
       if(widget.contracts.isNotEmpty)...[
         DropdownButtonFormField<String>(value:contractId??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,"Contrat")),items:[DropdownMenuItem(value:'',child:Text(tr(context,"Sans contrat"))),for(final c in widget.contracts.where((c)=>c.covers(day)))DropdownMenuItem(value:c.id,child:Text(c.name))],onChanged:(v)=>setState(()=>chooseContract(v==''?null:v))),
         if(contract!=null)...[
           if(!widget.clocking)OutlinedButton(onPressed:()=>setState((){kind=kindOn(contract!,day)??kind;final slot=contract!.slots[kind]!;start=slot.start;end=slot.end;pause.text='${slot.pause}';}),child:Text(tr(context,"Reprendre les horaires du contrat"))),
           SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,"Taux exceptionnel pour ce poste")),value:overrideRate,onChanged:(v)=>setState((){overrideRate=v;syncRate();})),
-          SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,"Panier repas")),value:mealEligible,onChanged:(v)=>setState(()=>mealEligible=v)),
           SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,"Prime froid")),value:coldEligible,onChanged:(v)=>setState(()=>coldEligible=v)),
         ],
       ],
+      const SizedBox(height:8),
       TextField(controller:rate,enabled:contract==null||overrideRate,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Taux brut horaire (€)"))),
+      const SizedBox(height:8),
+      SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,"Panier repas")),value:mealEligible,onChanged:(v)=>setState(()=>mealEligible=v)),
+      if(mealEligible)TextField(controller:meal,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Montant du panier (€)"))),
       if(end<start) Text(tr(context,"Fin du poste le lendemain.")),
       if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       const SizedBox(height:16), FilledButton(onPressed:save,child:Text(tr(context,"Enregistrer"))),
@@ -903,8 +933,8 @@ class _ShiftEditorState extends State<ShiftEditor> {
 class RotationEditor extends StatefulWidget {
   final DateTime day;
   final List<Shift> existing;
-  final int defaultRate,defaultPause;
-  const RotationEditor({super.key,required this.day,required this.existing,this.defaultRate=1250,this.defaultPause=30});
+  final int defaultRate,defaultPause,defaultMeal;
+  const RotationEditor({super.key,required this.day,required this.existing,this.defaultRate=1250,this.defaultPause=30,this.defaultMeal=0});
   @override
   State<RotationEditor> createState()=>_RotationEditorState();
 }
@@ -925,7 +955,7 @@ class _RotationEditorState extends State<RotationEditor> {
     }
     setState((){
       error=null;
-      preview=generateRotation(start:widget.day,days:days,rotation:rotations[choice],rateCents:(r*100).round(),pause:p,existing:widget.existing);
+      preview=generateRotation(start:widget.day,days:days,rotation:rotations[choice],rateCents:(r*100).round(),pause:p,existing:widget.existing,mealCents:widget.defaultMeal);
     });
   }
   @override
@@ -953,17 +983,18 @@ class _RotationEditorState extends State<RotationEditor> {
 
 
 class SettingsEditor extends StatefulWidget {
-  final int rate,pause;
-  const SettingsEditor({super.key,required this.rate,required this.pause});
+  final int rate,pause,meal;
+  const SettingsEditor({super.key,required this.rate,required this.pause,this.meal=0});
   @override
   State<SettingsEditor> createState()=>_SettingsEditorState();
 }
 class _SettingsEditorState extends State<SettingsEditor>{
   late final TextEditingController rate=TextEditingController(text:(widget.rate/100).toStringAsFixed(2));
   late final TextEditingController pause=TextEditingController(text:'${widget.pause}');
+  late final TextEditingController meal=TextEditingController(text:(widget.meal/100).toStringAsFixed(2));
   String? error;
   @override
-  void dispose(){rate.dispose();pause.dispose();super.dispose();}
+  void dispose(){rate.dispose();pause.dispose();meal.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>SafeArea(child:SingleChildScrollView(
     padding:EdgeInsets.fromLTRB(24,16,24,24+MediaQuery.viewInsetsOf(context).bottom),
@@ -971,13 +1002,16 @@ class _SettingsEditorState extends State<SettingsEditor>{
       Text(tr(context,"Réglages de travail"),style:Theme.of(context).textTheme.headlineSmall),
       Text(tr(context,"Valeurs proposées pour les nouveaux postes et les saisies manuelles. Les anciens relevés ne changent pas.")),
       TextField(controller:rate,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Taux brut horaire (€)"))),
+      const SizedBox(height:8),
       TextField(controller:pause,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(context,"Pause non rémunérée (min)"))),
+      const SizedBox(height:8),
+      TextField(controller:meal,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Panier repas par poste (€)"))),
       if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       const SizedBox(height:16),
       FilledButton(onPressed:(){
-        final r=double.tryParse(rate.text.replaceAll(',','.'));final p=int.tryParse(pause.text);
-        if(r==null||!r.isFinite||r<0||r>10000||p==null||p<0||p>=480){setState(()=>error=tr(context,"Vérifiez les deux valeurs."));return;}
-        Navigator.pop(context,[(r*100).round(),p]);
+        final r=double.tryParse(rate.text.replaceAll(',','.'));final p=int.tryParse(pause.text);final m=double.tryParse(meal.text.replaceAll(',','.'));
+        if(m==null||!m.isFinite||m<0||m>10000||r==null||!r.isFinite||r<0||r>10000||p==null||p<0||p>=480){setState(()=>error=tr(context,"Vérifiez les deux valeurs."));return;}
+        Navigator.pop(context,[(r*100).round(),p,(m*100).round()]);
       },child:Text(tr(context,"Enregistrer les réglages"))),
     ]),
   ));
@@ -1033,7 +1067,8 @@ class PreferencesScreen extends StatelessWidget{
       Card(child:Column(children:[
         choice<ThemeMode>('Apparence',Icons.contrast,p.appearance,[(ThemeMode.system,tr(context,'Système')),(ThemeMode.light,tr(context,'Clair')),(ThemeMode.dark,tr(context,'Sombre'))],p.setAppearance),
         const Divider(height:1,indent:54),
-        choice<String>('Langue',Icons.language,p.language,[('system',tr(context,'Langue du téléphone')),('fr','Français'),('en','English'),('es','Español')],p.setLanguage),
+        choice<String>('Langue',Icons.language,p.language,[('system',tr(context,'Langue du téléphone')),for(final e in languageNames.entries)(e.key,e.value+(['fr','en','es'].contains(e.key)?'':' · β'))],p.setLanguage),
+        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,8),child:Text(tr(context,'17 langues bêta : certains textes restent en anglais.'),style:Theme.of(context).textTheme.bodySmall)),
         const Divider(height:1,indent:54),
         SwitchListTile(secondary:const Icon(Icons.animation),title:Text(tr(context,'Animations')),subtitle:Text(tr(context,'Transitions douces')),value:p.motion,onChanged:p.setMotion),
       ])),
@@ -1049,7 +1084,7 @@ class PreferencesScreen extends StatelessWidget{
       heading('Données personnelles'),
       Card(child:ListTile(leading:const Icon(Icons.backup_outlined),title:Text(tr(context,'Sauvegarder et restaurer')),trailing:const Icon(Icons.chevron_right),onTap:onBackup)),
       heading('À propos'),
-      Card(child:ListTile(leading:const ShiftoraMark(size:38),title:Text(tr(context,'Version bêta 0.7')),subtitle:Text(tr(context,'Les données sont stockées sur cet appareil.')))),
+      Card(child:ListTile(leading:const ShiftoraMark(size:38),title:Text(tr(context,'Version bêta 0.8')),subtitle:Text(tr(context,'Les données sont stockées sur cet appareil.')))),
     ])));
   }
 }
