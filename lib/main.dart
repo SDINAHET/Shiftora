@@ -110,7 +110,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   bool get extraLocale=>!['fr','en','es'].contains(Localizations.localeOf(context).languageCode);
   String get localeCode=>Localizations.localeOf(context).languageCode;
   List<String> get months=>extraLocale?[for(var m=1;m<=12;m++)DateFormat.MMMM(localeCode).format(DateTime(2024,m))]:[tr(context,"Janvier"),tr(context,"Février"),tr(context,"Mars"),tr(context,"Avril"),tr(context,"Mai"),tr(context,"Juin"),tr(context,"Juillet"),tr(context,"Août"),tr(context,"Septembre"),tr(context,"Octobre"),tr(context,"Novembre"),tr(context,"Décembre")];
-  List<String> get weekdays=>extraLocale?[for(var i=1;i<=7;i++)DateFormat.EEE(localeCode).format(DateTime(2024,1,i))]:[tr(context,"Lun"),tr(context,"Mar"),tr(context,"Mer"),tr(context,"Jeu"),tr(context,"Ven"),tr(context,"Sam"),tr(context,"Dim")];
+  List<String> get weekdays=>extraLocale?[for(var i=1;i<=7;i++)DateFormat('EEE',localeCode).format(DateTime(2024,1,i))]:[tr(context,"Lun"),tr(context,"Mar"),tr(context,"Mer"),tr(context,"Jeu"),tr(context,"Ven"),tr(context,"Sam"),tr(context,"Dim")];
   int get weekStart=>DisplayPreferences.maybeOf(context)?.weekStart??1;
   late List<Shift> shifts;
   List<WorkContract> contracts=[];
