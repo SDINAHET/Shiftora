@@ -28,7 +28,8 @@ void main(){
         expect(regex.allMatches(v).map((m)=>m[0]).toSet(),regex.allMatches(e.key).map((m)=>m[0]).toSet(),reason:e.key);
       }
     }
-    for(final code in ['de','it','pt'])expect(catalogCoverage(code),greaterThan(65));
+    expect(translations.keys.every((k)=>priorityTranslations.containsKey(k)||extraTranslations.containsKey(k)),isTrue);
+    for(final code in ['de','it','pt'])expect(catalogCoverage(code),100);
     for(final code in languageNames.keys)expect(catalogCoverage(code),inInclusiveRange(1,100));
     expect(catalogCoverage('fr'),100);
   });
