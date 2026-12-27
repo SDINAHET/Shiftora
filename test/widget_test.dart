@@ -12,6 +12,23 @@ void size(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('calendar swipe changes month, other swipe changes tab and clears selection',(tester)async{
+    size(tester);
+    SharedPreferences.setMockInitialValues({'shiftora.language':'fr'});
+    final prefs=await SharedPreferences.getInstance();
+    await tester.pumpWidget(Shiftora(prefs:prefs));
+    await tester.pumpAndSettle();
+    await tester.fling(find.text('Votre journée'),const Offset(-300,0),1200);
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,1);
+    await tester.fling(find.byType(GridView),const Offset(-280,0),1200);
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,1);
+    await tester.scrollUntilVisible(find.text('Sélectionnez un jour du calendrier.'),180,scrollable:find.byType(Scrollable).first);
+    expect(find.text('Sélectionnez un jour du calendrier.'),findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('dashboard, clock persists after app restart', (tester) async {
     size(tester);
     SharedPreferences.setMockInitialValues({'shiftora.language':'fr'});

@@ -22,6 +22,10 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
+    private var receiptReply: MethodChannel.Result? = null
+    private var receiptDate: String = ""
+    private var icsReply: MethodChannel.Result? = null
+    private var icsText: String = ""
     private var pdfReply: MethodChannel.Result? = null
     private var pdfLines: List<String> = emptyList()
     private val worker = Executors.newSingleThreadExecutor()
@@ -43,6 +47,20 @@ class MainActivity : FlutterActivity() {
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shiftora/export").setMethodCallHandler { call, result ->
+            if (call.method == "ics") {
+                if (icsReply != null) { result.error("busy","Export en cours",null); return@setMethodCallHandler }
+                icsText = call.argument<String>("text") ?: ""
+                if (icsText.length > 20000000) { result.error("size","Calendrier trop grand",null); return@setMethodCallHandler }
+                icsReply = result
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "text/calendar"
+                        putExtra(Intent.EXTRA_TITLE,"Shiftora.ics")
+                    },906)
+                } catch (_: Exception) { icsReply = null; icsText = ""; result.error("picker","Export indisponible",null) }
+                return@setMethodCallHandler
+            }
             if (call.method != "pdf") { result.notImplemented(); return@setMethodCallHandler }
             if (pdfReply != null) { result.error("busy","Export en cours",null); return@setMethodCallHandler }
             pdfLines = call.argument<List<String>>("lines")?.take(10000) ?: emptyList()
@@ -54,6 +72,28 @@ class MainActivity : FlutterActivity() {
                     putExtra(Intent.EXTRA_TITLE,call.argument<String>("name") ?: "Shiftora.pdf")
                 },904)
             } catch (e: Exception) { pdfReply = null; result.error("picker","Export indisponible",null) }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shiftora/receipts").setMethodCallHandler { call,result ->
+            val day=call.argument<String>("day") ?: ""
+            if (!day.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}"))) { result.error("date","Date invalide",null); return@setMethodCallHandler }
+            val folder=File(filesDir,"receipts/$day")
+            when(call.method) {
+                "list" -> result.success(folder.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.map { it.absolutePath } ?: emptyList<String>())
+                "delete" -> {
+                    val file=File(call.argument<String>("path") ?: "")
+                    result.success(file.parentFile == folder && file.isFile && file.delete())
+                }
+                "import" -> {
+                    if(receiptReply!=null) { result.error("busy","Import en cours",null); return@setMethodCallHandler }
+                    receiptReply=result
+                    receiptDate=day
+                    try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type="image/*"
+                    },907) } catch (_:Exception) { receiptReply=null;result.error("picker","Import indisponible",null) }
+                }
+                else -> result.notImplemented()
+            }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shiftora/contract").setMethodCallHandler { call, result ->
             if (call.method != "readContract") { result.notImplemented(); return@setMethodCallHandler }
@@ -72,6 +112,51 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 907) {
+            val reply=receiptReply ?: return
+            val uri=data?.data
+            val folder=File(filesDir,"receipts/$receiptDate")
+            if(resultCode!=Activity.RESULT_OK || uri==null) { receiptReply=null;reply.success(null);return }
+            worker.execute {
+                var file: File? = null
+                try {
+                    folder.mkdirs()
+                    val target=File(folder,"${System.currentTimeMillis()}.jpg")
+                    file=target
+                    contentResolver.openInputStream(uri)!!.use { input ->
+                        target.outputStream().use { output ->
+                            val buffer=ByteArray(8192)
+                            var total=0L
+                            while(true) {
+                                val n=input.read(buffer)
+                                if(n<0)break
+                                total+=n
+                                require(total<=20L*1024*1024)
+                                output.write(buffer,0,n)
+                            }
+                        }
+                    }
+                    val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                    BitmapFactory.decodeFile(target.absolutePath,opts)
+                    require(opts.outWidth>0 && opts.outHeight>0 && opts.outWidth.toLong()*opts.outHeight<=100000000)
+                    runOnUiThread { receiptReply=null;reply.success(target.absolutePath) }
+                } catch (_:Exception) { file?.delete();runOnUiThread { receiptReply=null;reply.error("read","Image invalide ou trop grande",null) } }
+            }
+            return
+        }
+        if (requestCode == 906) {
+            val reply = icsReply ?: return
+            val content = icsText
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) { icsReply = null; icsText = ""; reply.success(false); return }
+            worker.execute {
+                try {
+                    contentResolver.openOutputStream(uri,"w")!!.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    runOnUiThread { icsReply = null; icsText = ""; reply.success(true) }
+                } catch (_: Exception) { runOnUiThread { icsReply = null; icsText = ""; reply.error("write","Export impossible",null) } }
+            }
+            return
+        }
         if (requestCode == 904) {
             val reply = pdfReply ?: return
             val lines = pdfLines

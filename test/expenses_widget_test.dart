@@ -5,6 +5,7 @@ import 'package:shiftora/expenses.dart';
 import 'package:shiftora/expenses_ui.dart';
 import 'package:shiftora/main.dart';
 import 'package:shiftora/shift.dart';
+import 'package:shiftora/preferences.dart';
 void main(){
   setUpAll(()=>initializeDateFormatting());
   testWidgets('manual daily expense confirmation and persistence callback',(tester)async{
@@ -33,7 +34,7 @@ void main(){
     final now=DateTime.now();
     final s=Shift(id:'r',day:now,kind:ShiftKind.morning,start:300,end:780,pause:30,rateCents:1300,recorded:true);
     await tester.pumpWidget(MaterialApp(home:ExpensesScreen(shifts:[s],initial:const ExpenseLedger(),onSave:(_)async=>true)));
-    expect(find.text(dateKey(now)),findsOneWidget);
+    expect(find.text(formatDateForRegion(now,"FR")),findsOneWidget);
     expect(find.text('À vérifier'),findsOneWidget);
   });
 }

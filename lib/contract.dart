@@ -35,12 +35,12 @@ class WorkContract {
   final Map<ShiftKind,Slot> slots;
   final List<int> weekdays; // ISO weekdays
   final List<ShiftKind?> custom;
-  final int meal,coldPerHour,nightPerHour,nightPercent,nightStart,nightEnd,payDay,payTime,payOffset;
+  final int meal,coldPerHour,nightPerHour,nightPercent,nightStart,nightEnd,payDay,payTime,payOffset,ifmPercent,iccpPercent;
   const WorkContract({required this.id,required this.name,required this.employer,required this.start,this.end,
     required this.pattern,required this.rates,required this.slots,this.weekdays=const[1,2,3,4,5],
     this.custom=const[ShiftKind.morning,ShiftKind.morning,null],
     this.meal=0,this.coldPerHour=0,this.nightPerHour=0,this.nightPercent=0,
-    this.nightStart=1260,this.nightEnd=360,this.payDay=12,this.payTime=540,this.payOffset=1});
+    this.nightStart=1260,this.nightEnd=360,this.payDay=12,this.payTime=540,this.payOffset=1,this.ifmPercent=0,this.iccpPercent=0});
   bool covers(DateTime date){
     final d=dateKey(date);
     return d.compareTo(dateKey(start))>=0&&(end==null||d.compareTo(dateKey(end!))<=0);
@@ -60,7 +60,7 @@ class WorkContract {
     'end':end==null?null:dateKey(end!),'pattern':pattern.name,'rates':rates.map((r)=>r.toJson()).toList(),
     'slots':{for(final e in slots.entries)e.key.name:e.value.toJson()},'weekdays':weekdays,
     'custom':custom.map((k)=>k?.name).toList(),'meal':meal,'coldPerHour':coldPerHour,'nightPerHour':nightPerHour,
-    'nightPercent':nightPercent,'nightStart':nightStart,'nightEnd':nightEnd,'payDay':payDay,'payTime':payTime,'payOffset':payOffset};
+    'nightPercent':nightPercent,'nightStart':nightStart,'nightEnd':nightEnd,'payDay':payDay,'payTime':payTime,'payOffset':payOffset,'ifmPercent':ifmPercent,'iccpPercent':iccpPercent};
   factory WorkContract.fromJson(Map<String,dynamic> j)=>WorkContract(id:j['id'] as String,name:j['name'] as String,employer:j['employer'] as String,
     start:DateTime.parse(j['start'] as String),end:j['end']==null?null:DateTime.parse(j['end'] as String),
     pattern:WorkPattern.values.byName(j['pattern'] as String),
@@ -68,7 +68,7 @@ class WorkContract {
     slots:{for(final e in (j['slots'] as Map).entries)ShiftKind.values.byName(e.key as String):Slot.fromJson(Map<String,dynamic>.from(e.value as Map))},
     weekdays:List<int>.from(j['weekdays'] as List),custom:(j['custom'] as List).map((x)=>x==null?null:ShiftKind.values.byName(x as String)).toList(),
     meal:j['meal'] as int,coldPerHour:j['coldPerHour'] as int,nightPerHour:j['nightPerHour'] as int,nightPercent:j['nightPercent'] as int,
-    nightStart:j['nightStart'] as int,nightEnd:j['nightEnd'] as int,payDay:j['payDay'] as int,payTime:j['payTime'] as int,payOffset:j['payOffset'] as int);
+    nightStart:j['nightStart'] as int,nightEnd:j['nightEnd'] as int,payDay:j['payDay'] as int,payTime:j['payTime'] as int,payOffset:j['payOffset'] as int,ifmPercent:(j['ifmPercent'] as int?)??0,iccpPercent:(j['iccpPercent'] as int?)??0);
   bool get valid=>id.isNotEmpty&&name.trim().isNotEmpty&&name.length<=120&&employer.length<=120&&start.year>=2000&&start.year<=2100
     &&(end==null||!end!.isBefore(start))&&rates.isNotEmpty&&rates.length<=100
     &&rates.any((r)=>dateKey(r.from)==dateKey(start))&&rates.every((r)=>r.cents>=0&&r.cents<=1000000&&!r.from.isBefore(start)&&(end==null||!r.from.isAfter(end!)))
@@ -76,7 +76,7 @@ class WorkContract {
     &&ShiftKind.values.every((k)=>slots[k]?.valid==true)&&weekdays.isNotEmpty&&weekdays.every((d)=>d>=1&&d<=7)
     &&custom.isNotEmpty&&custom.length<=31&&meal>=0&&meal<=1000000&&coldPerHour>=0&&coldPerHour<=1000000&&nightPerHour>=0&&nightPerHour<=1000000
     &&nightPercent>=0&&nightPercent<=1000&&nightStart>=0&&nightStart<1440&&nightEnd>=0&&nightEnd<1440&&nightStart!=nightEnd
-    &&payDay>=1&&payDay<=31&&payTime>=0&&payTime<1440&&(payOffset==0||payOffset==1);
+    &&payDay>=1&&payDay<=31&&payTime>=0&&payTime<1440&&(payOffset==0||payOffset==1)&&ifmPercent>=0&&ifmPercent<=100&&iccpPercent>=0&&iccpPercent<=100;
 }
 const defaultSlots=<ShiftKind,Slot>{
   ShiftKind.other:Slot(540,1020,60),

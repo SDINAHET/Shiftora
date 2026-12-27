@@ -4,6 +4,7 @@ import 'contract.dart';
 import 'shift.dart';
 import 'i18n.dart';
 import 'preferences.dart';
+import 'french_rules.dart';
 
 class ContractEditor extends StatefulWidget {
   final WorkContract? current;
@@ -18,7 +19,7 @@ class _ContractEditorState extends State<ContractEditor>{
   late Map<ShiftKind,Slot> slots;
   late List<int> days;
   late List<RateChange> raises;
-  late TextEditingController name,employer,rate,meal,cold,night,percent,cycle,payDay,ocr;
+  late TextEditingController name,employer,rate,meal,cold,night,percent,cycle,payDay,ocr,ifm,iccp;
   late int nightStart,nightEnd,payTime,payOffset;
   bool reading=false;
   int sectionIndex=0;
@@ -35,11 +36,17 @@ class _ContractEditorState extends State<ContractEditor>{
     name=ctl(c?.name??'');employer=ctl(c?.employer??'');rate=ctl(amount(c?.rateOn(start)??1250));
     meal=ctl(amount(c?.meal??0));cold=ctl(amount(c?.coldPerHour??0));night=ctl(amount(c?.nightPerHour??0));
     percent=ctl('${c?.nightPercent??0}');payDay=ctl('${c?.payDay??12}');ocr=ctl('');
+    ifm=ctl('${c?.ifmPercent??0}');iccp=ctl('${c?.iccpPercent??0}');
     cycle=ctl((c?.custom??[ShiftKind.morning,ShiftKind.morning,null]).map((k)=>switch(k){ShiftKind.morning=>'M',ShiftKind.evening=>'S',ShiftKind.night=>'N',ShiftKind.other=>'J',null=>'R'}).join(','));
     nightStart=c?.nightStart??1260;nightEnd=c?.nightEnd??360;payTime=c?.payTime??540;payOffset=c?.payOffset??1;
   }
+  bool initializedRegion=false;
+  @override void didChangeDependencies(){
+    super.didChangeDependencies();
+    if(!initializedRegion){initializedRegion=true;if(widget.current==null&&frenchPayroll(context)&&smicReference(start)!=null)rate.text=amount(smicReference(start)!);}
+  }
   @override
-  void dispose(){for(final c in [name,employer,rate,meal,cold,night,percent,cycle,payDay,ocr]){c.dispose();}super.dispose();}
+  void dispose(){for(final c in [name,employer,rate,meal,cold,night,percent,cycle,payDay,ocr,ifm,iccp]){c.dispose();}super.dispose();}
   int cents(TextEditingController c){final n=double.tryParse(c.text.trim().replaceAll(',','.'));return n==null||!n.isFinite||n<0||n>10000?-1:(n*100).round();}
   Future<DateTime?> date(DateTime day)=>showDatePicker(context:context,initialDate:day,firstDate:DateTime(2000),lastDate:DateTime(2100,12,31));
   Future<int?> time(int value) async {final t=await showTimePicker(context:context,initialTime:TimeOfDay(hour:value~/60,minute:value%60));return t==null?null:t.hour*60+t.minute;}
@@ -56,7 +63,7 @@ class _ContractEditorState extends State<ContractEditor>{
   Future<void> addRate() async {
     final d=await date(start);if(!mounted||d==null)return;
     final r=ctl(rate.text);
-    final value=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr(context,"Nouveau taux au {0}",[dateKey(d)])),content:TextField(controller:r,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Taux brut €/h"))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr(context,"Annuler"))),FilledButton(onPressed:(){if(cents(r)>=0)Navigator.pop(ctx,cents(r));},child:Text(tr(context,"Valider")))]));
+    final value=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr(context,"Nouveau taux au {0}",[displayDate(context,d)])),content:TextField(controller:r,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Taux brut €/h"))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr(context,"Annuler"))),FilledButton(onPressed:(){if(cents(r)>=0)Navigator.pop(ctx,cents(r));},child:Text(tr(context,"Valider")))]));
     r.dispose();
     if(value!=null&&mounted)setState((){raises.removeWhere((x)=>dateKey(x.from)==dateKey(d));raises.add(RateChange(d,value));raises.sort((a,b)=>a.from.compareTo(b.from));});
   }
@@ -64,7 +71,7 @@ class _ContractEditorState extends State<ContractEditor>{
     const keys={'M':ShiftKind.morning,'S':ShiftKind.evening,'N':ShiftKind.night,'J':ShiftKind.other,'R':null};
     final tokens=cycle.text.toUpperCase().split(',').map((x)=>x.trim()).toList();
     if(tokens.any((x)=>!keys.containsKey(x))){setState(()=>error=tr(context,"Cycle : utilisez M,S,N,J,R séparés par des virgules."));return;}
-    final c=WorkContract(id:widget.current?.id??DateTime.now().microsecondsSinceEpoch.toString(),name:name.text.trim(),employer:employer.text.trim(),start:start,end:end,pattern:pattern,rates:[RateChange(start,cents(rate)),...raises],slots:slots,weekdays:days,custom:tokens.map((x)=>keys[x]).toList(),meal:cents(meal),coldPerHour:cents(cold),nightPerHour:cents(night),nightPercent:int.tryParse(percent.text)??-1,nightStart:nightStart,nightEnd:nightEnd,payDay:int.tryParse(payDay.text)??0,payTime:payTime,payOffset:payOffset);
+    final c=WorkContract(id:widget.current?.id??DateTime.now().microsecondsSinceEpoch.toString(),name:name.text.trim(),employer:employer.text.trim(),start:start,end:end,pattern:pattern,rates:[RateChange(start,cents(rate)),...raises],slots:slots,weekdays:days,custom:tokens.map((x)=>keys[x]).toList(),meal:cents(meal),coldPerHour:cents(cold),nightPerHour:cents(night),nightPercent:int.tryParse(percent.text)??-1,nightStart:nightStart,nightEnd:nightEnd,payDay:int.tryParse(payDay.text)??0,payTime:payTime,payOffset:payOffset,ifmPercent:int.tryParse(ifm.text)??-1,iccpPercent:int.tryParse(iccp.text)??-1);
     if(!c.valid){setState(()=>error=tr(context,"Vérifiez les dates, les taux (dates distinctes dans le contrat), horaires, pauses, cycle et date de paie."));return;}
     Navigator.pop(context,c);
   }
@@ -95,8 +102,8 @@ class _ContractEditorState extends State<ContractEditor>{
       Text(tr(context,"Le texte reste sur le téléphone. Vérifiez et complétez les champs ci-dessous.")),
     ]),
     section(tr(context,"Contrat")),field(name,tr(context,"Nom du contrat / mission")),field(employer,tr(context,"Employeur / agence")),
-    OutlinedButton(onPressed:()async{final d=await date(start);if(d!=null&&mounted)setState(()=>start=d);},child:Text(tr(context,"Début : {0}",[dateKey(start)]))),
-    Row(children:[Expanded(child:OutlinedButton(onPressed:()async{final d=await date(end??start);if(d!=null&&mounted)setState(()=>end=d);},child:Text(end==null?tr(context,"Fin : non renseignée"):tr(context,"Fin : {0}",[dateKey(end!)])))),if(end!=null)IconButton(onPressed:()=>setState(()=>end=null),icon:const Icon(Icons.clear))]),
+    OutlinedButton(onPressed:()async{final d=await date(start);if(d!=null&&mounted)setState(()=>start=d);},child:Text(tr(context,"Début : {0}",[displayDate(context,start)]))),
+    Row(children:[Expanded(child:OutlinedButton(onPressed:()async{final d=await date(end??start);if(d!=null&&mounted)setState(()=>end=d);},child:Text(end==null?tr(context,"Fin : non renseignée"):tr(context,"Fin : {0}",[displayDate(context,end!)])))),if(end!=null)IconButton(onPressed:()=>setState(()=>end=null),icon:const Icon(Icons.clear))]),
     ],
     if(sectionIndex==1)...[
     section(tr(context,"Horaires")),DropdownButtonFormField<WorkPattern>(value:pattern,isExpanded:true,items:[for(final p in WorkPattern.values)DropdownMenuItem(value:p,child:Text(tr(context,patternLabel(p))))],onChanged:(v){if(v!=null)setState(()=>pattern=v);}),
@@ -106,7 +113,13 @@ class _ContractEditorState extends State<ContractEditor>{
     ],
     if(sectionIndex==2)...[
     section(tr(context,"Rémunération brute")),field(rate,tr(context,"Taux initial €/h"),number:true),
-    for(final r in raises)ListTile(title:Text('${money(context,r.cents)}/h'),subtitle:Text(tr(context,"À partir du {0}",[dateKey(r.from)])),trailing:IconButton(onPressed:()=>setState(()=>raises.remove(r)),icon:const Icon(Icons.delete_outline))),
+    if(frenchPayroll(context)&&smicReference(start)!=null)TextButton(onPressed:()=>setState(()=>rate.text=amount(smicReference(start)!)),child:Text('SMIC : ${money(context,smicReference(start)!)} / h')),
+    if(frenchPayroll(context))...[
+      OutlinedButton(onPressed:()=>setState((){ifm.text='10';iccp.text='10';}),child:const Text('Intérim : proposer IFM / ICCP 10 %')),
+      field(ifm,'IFM (%)',number:true),field(iccp,'ICCP (%)',number:true),
+      const Text('À vérifier selon le contrat et les exceptions. Estimation de fin de mission, hors rémunération mensuelle.'),
+    ],
+    for(final r in raises)ListTile(title:Text('${money(context,r.cents)}/h'),subtitle:Text(tr(context,"À partir du {0}",[displayDate(context,r.from)])),trailing:IconButton(onPressed:()=>setState(()=>raises.remove(r)),icon:const Icon(Icons.delete_outline))),
     OutlinedButton.icon(onPressed:addRate,icon:const Icon(Icons.add),label:Text(tr(context,"Augmentation / nouveau taux daté"))),
     field(meal,tr(context,"Panier repas par poste (€)"),number:true),field(cold,tr(context,"Prime froid par heure (€)"),number:true),field(night,tr(context,"Prime nuit par heure (€)"),number:true),field(percent,tr(context,"Majoration nuit (%)"),number:true),
     Row(children:[Expanded(child:OutlinedButton(onPressed:()async{final t=await time(nightStart);if(t!=null&&mounted)setState(()=>nightStart=t);},child:Text(tr(context,"Nuit {0}",[clock(nightStart)])))),Expanded(child:OutlinedButton(onPressed:()async{final t=await time(nightEnd);if(t!=null&&mounted)setState(()=>nightEnd=t);},child:Text(tr(context,"à {0}",[clock(nightEnd)]))))]),

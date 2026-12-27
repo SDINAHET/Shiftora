@@ -5,6 +5,14 @@ import 'i18n_extra.dart';
 const languageNames=<String,String>{'fr':'Français','en':'English','es':'Español','de':'Deutsch','it':'Italiano','pt':'Português','nl':'Nederlands','pl':'Polski','ro':'Română','sv':'Svenska','da':'Dansk','fi':'Suomi','nb':'Norsk bokmål','cs':'Čeština','tr':'Türkçe','uk':'Українська','ru':'Русский','ar':'العربية','zh':'简体中文','ja':'日本語'};
 
 const translations = <String,List<String>>{
+  "Calendrier exporté":["Calendar exported","Calendario exportado"],
+  "Export ICS indisponible":["ICS export unavailable","Exportación ICS no disponible"],
+  "Exporter le calendrier ICS":["Export ICS calendar","Exportar calendario ICS"],
+
+  "Sélectionnez un jour du calendrier.":["Select a calendar day.","Seleccione un día del calendario."],
+  "Pays de référence":["Reference country","País de referencia"],
+  "Formats régionaux":["Regional formats","Formatos regionales"],
+
   "Les rappels Android sont approximatifs et dépendent des autorisations et de la batterie.":["Android reminders are approximate and depend on permissions and battery settings.", "Los recordatorios de Android son aproximados y dependen de permisos y batería."],
   "Activer les rappels":["Enable reminders", "Activar recordatorios"],
   "Rappels de poste":["Shift reminders", "Recordatorios de turno"],
@@ -249,7 +257,7 @@ const translations = <String,List<String>>{
   "Données personnelles":["Personal data","Datos personales"],
   "Sauvegarder et restaurer":["Backup and restore","Copia y restauración"],
   "À propos":["About","Acerca de"],
-  "Version bêta 0.9":["Beta version 0.9","Versión beta 0.9"],
+  "Version bêta 0.10":["Beta version 0.10","Versión beta 0.10"],
   "Les données sont stockées sur cet appareil.":["Data is stored on this device.","Los datos se guardan en este dispositivo."],
   "Semaine en cours":["Current week","Semana actual"],
   "Postes prévus":["Planned shifts","Turnos previstos"],
@@ -264,7 +272,7 @@ String tr(BuildContext context,String key,[List<Object?> args=const[]]){
   final words=translations[key];
   final extraIndex=extraLanguageCodes.indexOf(lang);
   final extra=extraTranslations[key];
-  var text=extraIndex>=0&&extra!=null?extra[extraIndex]:words==null||lang=='fr'?key:lang=='es'?words[1]:words[0];
+  var text=extraIndex>=0&&extra!=null&&extraIndex<extra.length?extra[extraIndex]:words==null||lang=='fr'?key:lang=='es'?words[1]:words[0];
   final currency=DisplayPreferences.maybeOf(context)?.currency??'EUR';
   if(currency!='EUR')text=text.replaceAll('€',currency);
   return text.replaceAllMapped(RegExp(r'\{(\d+)\}'),(match){final i=int.parse(match[1]!);return i<args.length?args[i].toString():match[0]!;});
