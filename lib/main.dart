@@ -232,7 +232,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   List<Shift> onDay(DateTime d) => shifts.where((s) => dateKey(s.day) == dateKey(d)).toList()..sort((a,b) => a.start.compareTo(b.start));
   List<Shift> get inMonth => shifts.where((s) => s.day.year == month.year && s.day.month == month.month).toList();
 
-  int rateFor(DateTime date)=>!customDefaultRate&&frenchPayroll(context)?smicReference(date)??defaultRate:defaultRate;
+  int rateFor(DateTime date)=>!customDefaultRate&&frenchPayroll(context)?smicReference(date)??(date.year>=2027?1251:defaultRate):defaultRate;
   void moveMonth(int step) => setState(() {
     final target=DateTime(month.year,month.month+step);
     if(target.year<2000||target.year>2100)return;

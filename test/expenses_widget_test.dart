@@ -22,6 +22,20 @@ void main(){
     await tester.ensureVisible(find.text('Enregistrer les frais'));await tester.tap(find.text('Enregistrer les frais'));await tester.pumpAndSettle();
     expect(result?.meal(545),205);
   });
+  testWidgets('tax comparator uses the 2025 official brackets and substitutes mileage',(tester)async{
+    tester.view.physicalSize=const Size(420,900);tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home:Scaffold(body:TaxComparison(year:2025,totals:ExpenseTotals(85000,30000,15000,100,0),worked:140))));
+    await tester.enterText(find.byType(TextField).first,'24000');await tester.pumpAndSettle();
+    expect(find.textContaining('Forfait plus favorable'),findsOneWidget);
+    await tester.tap(find.byType(SwitchListTile));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(2),'8000');await tester.pumpAndSettle();
+    expect(find.textContaining('Frais réels plus favorables'),findsOneWidget);
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));await tester.pumpAndSettle();
+    expect(find.textContaining('Frais réels plus favorables'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('annual dialog selects a month',(tester)async{
     int? selected;
     await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>FilledButton(onPressed:()async{selected=await showDialog<int>(context:context,builder:(_)=>const AnnualCalendarDialog(year:2025,shifts:[]));},child:const Text('Open'))))));
@@ -34,6 +48,7 @@ void main(){
     final now=DateTime.now();
     final s=Shift(id:'r',day:now,kind:ShiftKind.morning,start:300,end:780,pause:30,rateCents:1300,recorded:true);
     await tester.pumpWidget(MaterialApp(home:ExpensesScreen(shifts:[s],initial:const ExpenseLedger(),onSave:(_)async=>true)));
+    await tester.scrollUntilVisible(find.text(formatDateForRegion(now,"FR")),150,scrollable:find.byType(Scrollable).first);
     expect(find.text(formatDateForRegion(now,"FR")),findsOneWidget);
     expect(find.text('À vérifier'),findsOneWidget);
   });
