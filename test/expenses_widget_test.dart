@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shiftora/expenses.dart';
 import 'package:shiftora/expenses_ui.dart';
 import 'package:shiftora/main.dart';
 import 'package:shiftora/shift.dart';
 void main(){
+  setUpAll(()=>initializeDateFormatting());
   testWidgets('manual daily expense confirmation and persistence callback',(tester)async{
     tester.view.physicalSize=const Size(420,900);tester.view.devicePixelRatio=1;
     addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);

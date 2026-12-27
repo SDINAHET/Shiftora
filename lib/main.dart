@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,6 +34,7 @@ Color kindColor(ShiftKind kind) => switch (kind) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting();
   final prefs = await SharedPreferences.getInstance();
   runApp(Shiftora(prefs: prefs));
 }
@@ -468,7 +470,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   }
 
   Future<void> exportPdf(List<Shift> entries)async{
-    final lines=<String>[tr(context,"Relevé mensuel"),'${months[month.month-1]} ${month.year} · ${showRecorded?tr(context,"Réel"):tr(context,"Prévu")}',tr(context,"Brut estimé"),money(context,total(entries).gross),tr(context,"Panier repas"),money(context,total(entries).meal),'',for(final s in entries)'${dateKey(s.day)}  ${clock(s.start)}–${clock(s.end)}  ${hours(s.paidMinutes)}  ${money(context,payOf(s).gross)}  ${contractOf(s)?.employer??""}'];
+    final lines=<String>[tr(context,"Relevé mensuel"),'${months[month.month-1]} ${month.year} · ${showRecorded?tr(context,"Réel"):tr(context,"Prévu")}',tr(context,"Brut estimé"),money(context,total(entries).gross),tr(context,"Panier repas"),money(context,total(entries).meal),'',for(final s in entries)'${dateKey(s.day)}  ${clock(s.start)}–${clock(s.end)}  ${hours(s.paidMinutes)}  ${money(context,payOf(s).gross)}  ${contractOf(s)?.employer??""} ${contractOf(s)?.name??""}'];
     try{
       final ok=await const MethodChannel('shiftora/export').invokeMethod<bool>('pdf',{'name':'Shiftora-${month.year}-${month.month}.pdf','lines':lines});
       if(ok==true&&mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"PDF enregistré"))));
