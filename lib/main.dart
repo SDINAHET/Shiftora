@@ -802,7 +802,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
 
   Future<void> workSettings() async {
     final value=await showModalBottomSheet<List<int>>(
-      context:context,isScrollControlled:true,
+      context:context,isScrollControlled:true,useSafeArea:true,showDragHandle:true,
       builder:(context)=>SettingsEditor(rate:rateFor(DateTime.now()),pause:defaultPause,meal:defaultMeal),
     );
     if(!mounted||value==null)return;
@@ -1138,17 +1138,40 @@ class _SettingsEditorState extends State<SettingsEditor>{
   String? error;
   @override
   void dispose(){rate.dispose();pause.dispose();meal.dispose();super.dispose();}
+  bool localized=false;
   @override
-  Widget build(BuildContext context)=>SafeArea(child:SingleChildScrollView(
-    padding:EdgeInsets.fromLTRB(24,16,24,24+MediaQuery.viewInsetsOf(context).bottom),
+  void didChangeDependencies(){
+    super.didChangeDependencies();
+    if(localized)return;
+    localized=true;
+    final separator=NumberFormat.decimalPattern(Localizations.localeOf(context).languageCode).symbols.DECIMAL_SEP;
+    if(separator==','){
+      rate.text=rate.text.replaceAll('.',',');
+      meal.text=meal.text.replaceAll('.',',');
+    }
+  }
+  Widget numberField(String label,TextEditingController controller,{bool decimal=true})=>Column(
+    crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(tr(context,label),style:Theme.of(context).textTheme.labelLarge),
+      const SizedBox(height:6),
+      Semantics(label:tr(context,label),child:TextField(
+        controller:controller,keyboardType:TextInputType.numberWithOptions(decimal:decimal),
+        decoration:const InputDecoration(contentPadding:EdgeInsets.symmetric(horizontal:14,vertical:15)),
+      )),
+    ]);
+  @override
+  Widget build(BuildContext context)=>SafeArea(top:false,child:SingleChildScrollView(
+    padding:EdgeInsets.fromLTRB(24,20,24,24+MediaQuery.viewInsetsOf(context).bottom),
     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
       Text(tr(context,"Réglages de travail"),style:Theme.of(context).textTheme.headlineSmall),
-      Text(tr(context,"Valeurs proposées pour les nouveaux postes et les saisies manuelles. Les anciens relevés ne changent pas.")),
-      TextField(controller:rate,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Taux brut horaire (€)"))),
       const SizedBox(height:8),
-      TextField(controller:pause,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(context,"Pause non rémunérée (min)"))),
-      const SizedBox(height:8),
-      TextField(controller:meal,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Panier repas par poste (€)"))),
+      Text(tr(context,"Valeurs proposées pour les nouveaux postes et les saisies manuelles. Les anciens relevés ne changent pas."),style:Theme.of(context).textTheme.bodyMedium),
+      const SizedBox(height:20),
+      numberField("Taux brut horaire (€)",rate),
+      const SizedBox(height:16),
+      numberField("Pause non rémunérée (min)",pause,decimal:false),
+      const SizedBox(height:16),
+      numberField("Panier repas par poste (€)",meal),
       if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       const SizedBox(height:16),
       FilledButton(onPressed:(){
@@ -1215,6 +1238,66 @@ class _BackupEditorState extends State<BackupEditor> {
   ));
 }
 
+class LanguagePickerScreen extends StatefulWidget {
+  final String selected;
+  const LanguagePickerScreen({super.key,required this.selected});
+  @override State<LanguagePickerScreen> createState()=>_LanguagePickerScreenState();
+}
+class _LanguagePickerScreenState extends State<LanguagePickerScreen>{
+  final search=TextEditingController();
+  String query='';
+  @override void dispose(){search.dispose();super.dispose();}
+  String normalized(String s){
+    var result=s.toLowerCase();
+    // Common accent variants; native scripts and codes are preserved.
+    const groups={'a':'àáâäãå','c':'çćč','e':'èéêë','i':'ìíîï','n':'ñ','o':'òóôöõø','u':'ùúûü','y':'ýÿ','s':'š','z':'ž','l':'ł'};
+    for(final e in groups.entries){for(final rune in e.value.runes){result=result.replaceAll(String.fromCharCode(rune),e.key);}}
+    return result;
+  }
+  @override Widget build(BuildContext context){
+    final aliases=<String,String>{
+      'fr':'français french','en':'anglais english','es':'espagnol spanish','de':'allemand german',
+      'it':'italien italian','pt':'portugais portuguese','nl':'néerlandais dutch','pl':'polonais polish',
+      'ro':'roumain romanian','sv':'suédois swedish','da':'danois danish','fi':'finnois finnish',
+      'nb':'norvégien norwegian','cs':'tchèque czech','tr':'turc turkish','uk':'ukrainien ukrainian',
+      'ru':'russe russian','ar':'arabe arabic','zh':'chinois chinese','ja':'japonais japanese',
+    };
+    final options=[('system',tr(context,'Langue du téléphone')),...languageNames.entries.map((e)=>(e.key,e.value))];
+    final filtered=options.where((e)=>normalized('${e.$1} ${e.$2} ${aliases[e.$1]??''}').contains(normalized(query.trim()))).toList();
+    return Scaffold(
+      appBar:AppBar(title:Text(tr(context,'Langue'))),
+      body:SafeArea(child:Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(16,12,16,10),child:TextField(
+          controller:search,onChanged:(value)=>setState(()=>query=value),
+          textInputAction:TextInputAction.search,
+          decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(context,'Rechercher une langue'),
+            suffixIcon:query.isEmpty?null:IconButton(tooltip:tr(context,'Effacer'),onPressed:(){search.clear();setState(()=>query='');},icon:const Icon(Icons.close))),
+        )),
+        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:Align(alignment:AlignmentDirectional.centerStart,
+          child:Text(tr(context,'20 langues disponibles. Les traductions partielles peuvent afficher des textes en anglais.'),style:Theme.of(context).textTheme.bodySmall))),
+        Expanded(child:filtered.isEmpty?Center(child:Text(tr(context,'Aucun résultat'))):ListView.separated(
+          keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+          padding:const EdgeInsets.fromLTRB(14,0,14,18),itemCount:filtered.length,
+          separatorBuilder:(_,__)=>const SizedBox(height:3),
+          itemBuilder:(context,index){
+            final (code,name)=filtered[index];
+            final selected=code==widget.selected;
+            final percent=catalogCoverage(code);
+            return Card(child:ListTile(
+              contentPadding:const EdgeInsetsDirectional.fromSTEB(16,0,14,0),
+              leading:Icon(code=='system'?Icons.smartphone:Icons.language,size:20),
+              title:Text(name),subtitle:code=='system'?null:Text(tr(context,'Catalogue : {0} %',[percent])),
+              selected:selected,selectedColor:Theme.of(context).colorScheme.primary,
+              trailing:selected?Icon(Icons.check_circle,color:Theme.of(context).colorScheme.primary):null,
+              onTap:()=>Navigator.pop(context,code),
+            ));
+          },
+        )),
+      ])),
+    );
+  }
+}
+
 class PreferencesScreen extends StatelessWidget{
   final bool currencyLocked;
   final VoidCallback onWorkDefaults,onBackup,onReminders;
@@ -1239,8 +1322,14 @@ class PreferencesScreen extends StatelessWidget{
       Card(child:Column(children:[
         choice<ThemeMode>('Apparence',Icons.contrast,p.appearance,[(ThemeMode.system,tr(context,'Système')),(ThemeMode.light,tr(context,'Clair')),(ThemeMode.dark,tr(context,'Sombre'))],p.setAppearance),
         const Divider(height:1,indent:54),
-        choice<String>('Langue',Icons.language,p.language,[('system',tr(context,'Langue du téléphone')),for(final e in languageNames.entries)(e.key,e.value+(['fr','en','es'].contains(e.key)?'':' · β'))],p.setLanguage),
-        Padding(padding:const EdgeInsets.fromLTRB(16,0,16,8),child:Text(tr(context,'17 langues bêta : certains textes restent en anglais.'),style:Theme.of(context).textTheme.bodySmall)),
+        ListTile(leading:const Icon(Icons.language),title:Text(tr(context,'Langue')),
+          subtitle:Text(p.language=='system'?tr(context,'Langue du téléphone'):languageNames[p.language]??p.language),
+          trailing:const Icon(Icons.chevron_right),
+          onTap:()async{
+            final next=await Navigator.of(context).push<String>(MaterialPageRoute(builder:(_)=>LanguagePickerScreen(selected:p.language)));
+            if(next!=null)p.setLanguage(next);
+          }),
+
         const Divider(height:1,indent:54),
         SwitchListTile(secondary:const Icon(Icons.animation),title:Text(tr(context,'Animations')),subtitle:Text(tr(context,'Transitions douces')),value:p.motion,onChanged:p.setMotion),
       ])),
@@ -1260,7 +1349,7 @@ class PreferencesScreen extends StatelessWidget{
       heading('Données personnelles'),
       Card(child:ListTile(leading:const Icon(Icons.backup_outlined),title:Text(tr(context,'Sauvegarder et restaurer')),trailing:const Icon(Icons.chevron_right),onTap:onBackup)),
       heading('À propos'),
-      Card(child:ListTile(leading:const ShiftoraMark(size:38),title:Text(tr(context,'Version bêta 0.11')),subtitle:Text(tr(context,'Les données sont stockées sur cet appareil.')))),
+      Card(child:ListTile(leading:const ShiftoraMark(size:38),title:Text(tr(context,'Version bêta 0.12')),subtitle:Text(tr(context,'Les données sont stockées sur cet appareil.')))),
     ])));
   }
 }

@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import 'preferences.dart';
 import 'i18n_extra.dart';
+import 'i18n_priority.dart';
 
 const languageNames=<String,String>{'fr':'Français','en':'English','es':'Español','de':'Deutsch','it':'Italiano','pt':'Português','nl':'Nederlands','pl':'Polski','ro':'Română','sv':'Svenska','da':'Dansk','fi':'Suomi','nb':'Norsk bokmål','cs':'Čeština','tr':'Türkçe','uk':'Українська','ru':'Русский','ar':'العربية','zh':'简体中文','ja':'日本語'};
 
 const translations = <String,List<String>>{
+  "Rechercher une langue":["Search languages", "Buscar idioma"],
+  "Effacer":["Clear", "Borrar"],
+  "Aucun résultat":["No results", "Sin resultados"],
+  "Catalogue : {0} %":["Catalog: {0}%", "Catálogo: {0}%"],
+  "20 langues disponibles. Les traductions partielles peuvent afficher des textes en anglais.":["20 languages available. Partial translations may display some English text.", "20 idiomas disponibles. Las traducciones parciales pueden mostrar texto en inglés."],
+
   "Trajet domicile-travail":["Commute", "Desplazamiento al trabajo"],
   "Distance aller (km)":["One-way distance (km)", "Distancia de ida (km)"],
   "Majorations configurables":["Custom premiums", "Recargos configurables"],
@@ -297,7 +304,7 @@ const translations = <String,List<String>>{
   "Données personnelles":["Personal data","Datos personales"],
   "Sauvegarder et restaurer":["Backup and restore","Copia y restauración"],
   "À propos":["About","Acerca de"],
-  "Version bêta 0.11":["Beta version 0.11","Versión beta 0.11"],
+  "Version bêta 0.12":["Beta version 0.12","Versión beta 0.12"],
   "Les données sont stockées sur cet appareil.":["Data is stored on this device.","Los datos se guardan en este dispositivo."],
   "Semaine en cours":["Current week","Semana actual"],
   "Postes prévus":["Planned shifts","Turnos previstos"],
@@ -307,12 +314,25 @@ const translations = <String,List<String>>{
   "Devise définie avant le premier contrat ou relevé.":["Currency is set before the first contract or entry.","La moneda se define antes del primer contrato o registro."],
   "Les montants ne sont pas convertis.":["Amounts are not converted.","Los importes no se convierten."],
 };
+int catalogCoverage(String code){
+  if(code=='fr'||code=='en'||code=='es')return 100;
+  final ei=extraLanguageCodes.indexOf(code);
+  final pi=priorityLanguageCodes.indexOf(code);
+  if(ei<0)return 0;
+  final translated=translations.keys.where((key){
+    final a=extraTranslations[key];final b=priorityTranslations[key];
+    return (a!=null&&ei<a.length&&a[ei].isNotEmpty)||(pi>=0&&b!=null&&pi<b.length&&b[pi].isNotEmpty);
+  }).length;
+  return (translated*100/translations.length).round();
+}
 String tr(BuildContext context,String key,[List<Object?> args=const[]]){
   final lang=Localizations.localeOf(context).languageCode;
   final words=translations[key];
   final extraIndex=extraLanguageCodes.indexOf(lang);
   final extra=extraTranslations[key];
-  var text=extraIndex>=0&&extra!=null&&extraIndex<extra.length?extra[extraIndex]:words==null||lang=='fr'?key:lang=='es'?words[1]:words[0];
+  final pi=priorityLanguageCodes.indexOf(lang);
+  final priority=priorityTranslations[key];
+  var text=pi>=0&&priority!=null?priority[pi]:extraIndex>=0&&extra!=null&&extraIndex<extra.length?extra[extraIndex]:words==null||lang=='fr'?key:lang=='es'?words[1]:words[0];
   final currency=DisplayPreferences.maybeOf(context)?.currency??'EUR';
   if(currency!='EUR')text=text.replaceAll('€',currency);
   return text.replaceAllMapped(RegExp(r'\{(\d+)\}'),(match){final i=int.parse(match[1]!);return i<args.length?args[i].toString():match[0]!;});

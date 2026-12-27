@@ -3,6 +3,7 @@ import 'package:shiftora/preferences.dart';
 import 'package:shiftora/contract.dart';
 import 'package:shiftora/i18n.dart';
 import 'package:shiftora/i18n_extra.dart';
+import 'package:shiftora/i18n_priority.dart';
 void main(){
   test('20 distinct languages and partial locale placeholders',(){
     expect(languageNames.length,20);
@@ -16,6 +17,20 @@ void main(){
         expect(regex.allMatches(v).map((m)=>m[0]).toSet(),regex.allMatches(e.key).map((m)=>m[0]).toSet());
       }
     }
+  });
+  test('priority translations preserve placeholders and improve catalog coverage',(){
+    final regex=RegExp(r'\{\d+\}');
+    for(final e in priorityTranslations.entries){
+      expect(e.value.length,3,reason:e.key);
+      expect(translations.containsKey(e.key),isTrue,reason:e.key);
+      for(final v in e.value){
+        expect(v.trim(),isNotEmpty);
+        expect(regex.allMatches(v).map((m)=>m[0]).toSet(),regex.allMatches(e.key).map((m)=>m[0]).toSet(),reason:e.key);
+      }
+    }
+    for(final code in ['de','it','pt'])expect(catalogCoverage(code),greaterThan(65));
+    for(final code in languageNames.keys)expect(catalogCoverage(code),inInclusiveRange(1,100));
+    expect(catalogCoverage('fr'),100);
   });
   test('week starts Monday or Sunday across years',(){
     expect(weekOffset(DateTime(2026,12,27),1),6);

@@ -97,6 +97,50 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('language picker search, header and selection on small screen',(tester)async{
+    tester.view.physicalSize=const Size(360,640);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    String? selected;
+    await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(body:TextButton(
+      onPressed:()async{selected=await Navigator.push<String>(context,MaterialPageRoute(builder:(_)=>const LanguagePickerScreen(selected:'fr')));},
+      child:const Text('Open picker'))))));
+    await tester.tap(find.text('Open picker'));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'japonais');await tester.pumpAndSettle();
+    expect(find.text('日本語'),findsOneWidget);
+    expect(find.text('Deutsch'),findsNothing);
+    expect(tester.getRect(find.text('日本語')).top,greaterThan(tester.getRect(find.byType(TextField)).bottom));
+    await tester.tap(find.text('日本語'));await tester.pumpAndSettle();
+    expect(selected,'ja');
+    expect(tester.takeException(),isNull);
+  });
+  testWidgets('work defaults label spacing and values survive editing',(tester)async{
+    size(tester);
+    SharedPreferences.setMockInitialValues({'shiftora.language':'fr'});
+    final prefs=await SharedPreferences.getInstance();
+    await tester.pumpWidget(Shiftora(prefs:prefs));await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Réglages'));await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Réglages de travail'));
+    await tester.tap(find.text('Réglages de travail'));await tester.pumpAndSettle();
+    final fields=find.byType(TextField);
+    expect(fields,findsNWidgets(3));
+    final labels=['Taux brut horaire (€)','Pause non rémunérée (min)','Panier repas par poste (€)'];
+    for(var i=0;i<3;i++){
+      final label=find.text(labels[i]);
+      expect(label,findsOneWidget);
+      expect(tester.getRect(label).bottom,lessThan(tester.getRect(fields.at(i)).top));
+    }
+    await tester.enterText(fields.at(0),'13,75');
+    await tester.enterText(fields.at(1),'25');
+    await tester.enterText(fields.at(2),'6,20');
+    await tester.ensureVisible(find.text('Enregistrer les réglages'));
+    await tester.tap(find.text('Enregistrer les réglages'));await tester.pumpAndSettle();
+    expect(prefs.getString('shiftora.defaults'),contains('"rate":1375'));
+    expect(prefs.getString('shiftora.defaults'),contains('"meal":620'));
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('settings language, week start, currency and navigation persist',(tester)async{
     size(tester);
     SharedPreferences.setMockInitialValues({'shiftora.language':'fr'});
