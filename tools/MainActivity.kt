@@ -21,6 +21,10 @@ import java.io.File
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private var archiveReply: MethodChannel.Result? = null
+    private var archivePassword = ""
+    private var archiveState = ""
+    private val archiveStage by lazy { File(cacheDir,"shiftora-archive-stage") }
     private var pending: MethodChannel.Result? = null
     private var receiptReply: MethodChannel.Result? = null
     private var receiptDate: String = ""
@@ -32,6 +36,29 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"shiftora/archive").setMethodCallHandler { call,result ->
+            when(call.method){
+                "export","import" -> {
+                    if(android.os.Build.VERSION.SDK_INT<26){result.error("version","Android 8 requis",null);return@setMethodCallHandler}
+                    if(archiveReply!=null){result.error("busy","Sauvegarde en cours",null);return@setMethodCallHandler}
+                    val password=call.argument<String>("password")?:""
+                    if(password.length !in 12..256){result.error("password","Mot de passe invalide",null);return@setMethodCallHandler}
+                    archiveReply=result;archivePassword=password;archiveState=call.argument<String>("state")?:""
+                    val export=call.method=="export"
+                    try{startActivityForResult(Intent(if(export)Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply{
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type=if(export)"application/octet-stream" else "*/*"
+                        if(export)putExtra(Intent.EXTRA_TITLE,"Shiftora.shiftora")
+                    },if(export)908 else 909)}catch(_:Exception){archiveReply=null;archivePassword="";archiveState="";result.error("picker","Fichier inaccessible",null)}
+                }
+                "commit" -> worker.execute{
+                    try{val count=SecureArchive.commit(archiveStage,File(filesDir,"receipts"));runOnUiThread{result.success(count)}}
+                    catch(_:Exception){runOnUiThread{result.error("restore","Photos non restaurées intégralement",null)}}
+                }
+                "discard" -> worker.execute{archiveStage.deleteRecursively();runOnUiThread{result.success(true)}}
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shiftora/schedule").setMethodCallHandler { call,result ->
             when(call.method) {
                 "sync" -> {
@@ -112,6 +139,25 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if(requestCode==908||requestCode==909){
+            val reply=archiveReply?:return
+            val password=archivePassword;val state=archiveState;val uri=data?.data
+            archivePassword="";archiveState=""
+            if(resultCode!=Activity.RESULT_OK||uri==null){archiveReply=null;reply.success(null);return}
+            worker.execute{
+                try{
+                    val value:Any=if(requestCode==908){
+                        val encrypted=SecureArchive.export(state,File(filesDir,"receipts"),password)
+                        contentResolver.openOutputStream(uri,"w")!!.use{it.write(encrypted)}
+                        true
+                    }else{
+                        contentResolver.openInputStream(uri)!!.use{SecureArchive.stage(it,password,archiveStage)}
+                    }
+                    runOnUiThread{archiveReply=null;reply.success(value)}
+                }catch(_:Exception){runOnUiThread{archiveReply=null;reply.error("archive","Archive invalide, trop volumineuse ou mot de passe incorrect",null)}}
+            }
+            return
+        }
         if (requestCode == 907) {
             val reply=receiptReply ?: return
             val uri=data?.data

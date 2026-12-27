@@ -16,6 +16,7 @@ import 'brand.dart';
 import 'expenses.dart';
 import 'expenses_ui.dart';
 import 'french_rules.dart';
+import 'payroll.dart';
 import 'calendar_export.dart';
 
 const brand = Color(0xff24675e);
@@ -165,6 +166,11 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       if(rate is int && rate>=0 && rate<=1000000){defaultRate=rate;customDefaultRate=true;}
       if(pause is int && pause>=0 && pause<480) defaultPause=pause;
     } catch(_) { /* Use safe defaults if only preferences are invalid. */ }
+    try{final raw=widget.prefs.getString('shiftora.rulePack');if(raw!=null)installFrenchRules(raw);}catch(_){}
+    if(widget.prefs.getBool('shiftora.autoRules')==true){
+      final last=widget.prefs.getInt('shiftora.rulesChecked')??0;
+      if(DateTime.now().millisecondsSinceEpoch-last>Duration.millisecondsPerDay*7)WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)unawaited(refreshRules(false));});
+    }
     reminders=widget.prefs.getBool('shiftora.reminders')??false;
     reminderMinutes=(widget.prefs.getInt('shiftora.reminderMinutes')??30).clamp(5,120).toInt();
     WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&!loadFailed)unawaited(syncNative());});
@@ -267,13 +273,24 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   }
 
   WorkContract? contractOf(Shift s)=>contracts.where((c)=>c.id==s.contractId).firstOrNull;
-  Pay payOf(Shift s)=>estimatePay(s,contractOf(s));
+  List<Shift>? _payShifts;
+  List<WorkContract>? _payContracts;
+  Map<String,Pay> _payCache={};
+  Pay payOf(Shift s){
+    if(!identical(_payShifts,shifts)||!identical(_payContracts,contracts)){
+      _payShifts=shifts;_payContracts=contracts;_payCache=payroll(shifts,contracts);
+    }
+    return _payCache[s.id]??estimatePay(s,contractOf(s));
+  }
   Pay total(Iterable<Shift> entries)=>entries.fold(const Pay(),(p,s)=>p+payOf(s));
   String payCsv(List<Shift> entries)=>[
-    tr(context,"Date;Source;Début;Fin;Minutes payées;Base;Nuit;Froid;Brut;Panier"),
-    for(final s in entries) '${dateKey(s.day)};${s.recorded?tr(context,"Réel"):tr(context,"Prévu")};${clock(s.start)};${clock(s.end)};${s.paidMinutes};${money(context,payOf(s).base)};${money(context,payOf(s).night)};${money(context,payOf(s).cold)};${money(context,payOf(s).gross)};${money(context,payOf(s).meal)}',
+    tr(context,"Date;Source;Début;Fin;Minutes payées;Base;Nuit;Froid;Dimanche;Fériés;Supplémentaires;Brut;Panier"),
+    for(final s in entries) '${dateKey(s.day)};${s.recorded?tr(context,"Réel"):tr(context,"Prévu")};${clock(s.start)};${clock(s.end)};${s.paidMinutes};${money(context,payOf(s).base)};${money(context,payOf(s).night)};${money(context,payOf(s).cold)};${money(context,payOf(s).sunday)};${money(context,payOf(s).holiday)};${money(context,payOf(s).overtime)};${money(context,payOf(s).gross)};${money(context,payOf(s).meal)}',
   ].join('\n');
-  Widget payDetails(Pay p)=>Padding(padding:const EdgeInsets.all(8),child:Text(tr(context,"Base : {0} · Nuit : {1} · Froid : {2}\nPaniers séparés : {3}",[money(context,p.base),money(context,p.night),money(context,p.cold),money(context,p.meal)])));
+  Widget payDetails(Pay p)=>Padding(padding:const EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text(tr(context,"Base : {0} · Nuit : {1} · Froid : {2}\nPaniers séparés : {3}",[money(context,p.base),money(context,p.night),money(context,p.cold),money(context,p.meal)])),
+    if(p.sunday+p.holiday+p.overtime>0)Text(tr(context,"Dimanche : {0} · Fériés : {1} · Suppl. : {2}",[money(context,p.sunday),money(context,p.holiday),money(context,p.overtime)])),
+  ]));
   Widget salaryCard(DateTime period){
     final actual=total(shifts.where((s)=>s.recorded&&s.day.year==period.year&&s.day.month==period.month));
     final forecast=total(forecastShifts(shifts,period));
@@ -502,7 +519,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Export PDF indisponible"))));}
   }
   void openExpenses(){
-    Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ExpensesScreen(shifts:List.unmodifiable(shifts),initial:expenses,onSave:(next)=>persist(shifts,nextExpenses:next))));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ExpensesScreen(shifts:List.unmodifiable(shifts),initial:expenses,contracts:List.unmodifiable(contracts),onSave:(next)=>persist(shifts,nextExpenses:next))));
   }
   Future<void> annualCalendar()async{
     final year=await showDialog<int>(context:context,builder:(_)=>AnnualCalendarDialog(year:month.year,shifts:shifts));
@@ -528,6 +545,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       const SizedBox(height:8),
       Row(children:[Expanded(child:metric(tr(context,"Heures"),hours(selectedPay.minutes),Icons.schedule)),const SizedBox(width:8),Expanded(child:metric(tr(context,"Brut estimé"),money(context,selectedPay.gross),Icons.payments_outlined))]),
       payDetails(selectedPay),
+      if(showRecorded&&entries.isNotEmpty)OutlinedButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(_)=>PayslipCheck(estimated:selectedPay)),icon:const Icon(Icons.fact_check_outlined),label:Text(tr(context,"Comparer mon bulletin"))),
       for(final c in contracts.where((c)=>incomeContract==null&&entries.any((s)=>s.contractId==c.id)))ListTile(dense:true,title:Text(c.employer),subtitle:Text(c.name),trailing:Text(money(context,total(entries.where((s)=>s.contractId==c.id)).gross))),
       if((DisplayPreferences.maybeOf(context)?.currency??'EUR')=='EUR')OutlinedButton.icon(onPressed:saving||loadFailed?null:openExpenses,icon:const Icon(Icons.receipt_long),label:Text(tr(context,"Frais réels · France"))),
       OutlinedButton.icon(onPressed:entries.isEmpty?null:()=>exportPdf(entries),icon:const Icon(Icons.picture_as_pdf_outlined),label:Text(tr(context,"Exporter le relevé PDF"))),
@@ -535,7 +553,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         await Clipboard.setData(ClipboardData(text:payCsv(entries)));
         if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"CSV copié dans le presse-papiers."))));
       },icon:const Icon(Icons.copy),label:Text(tr(context,"Copier le relevé CSV"))),
-      TextButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr(context,"À propos des estimations")),content:Text(tr(context,"Brut indicatif avec primes configurées, hors cotisations, heures supplémentaires légales et règles spécifiques de paie. Le panier est affiché séparément. Les postes sont classés selon leur date de début.")),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr(context,"Fermer")))])),icon:const Icon(Icons.info_outline,size:16),label:Text(tr(context,"Méthode de calcul"))),
+      TextButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr(context,"À propos des estimations")),content:Text(tr(context,"Brut indicatif avec majorations configurées, hors cotisations et règles spécifiques de paie. Heures supplémentaires estimées par contrat et semaine. Le panier est affiché séparément. Les postes sont classés selon leur date de début.")),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr(context,"Fermer")))])),icon:const Icon(Icons.info_outline,size:16),label:Text(tr(context,"Méthode de calcul"))),
       if(entries.isEmpty) Padding(padding:EdgeInsets.all(16),child:Text(tr(context,"Aucun relevé pour ce mois."))),
       ...entries.map((s)=>ListTile(title:Text('${s.day.day} ${months[s.day.month-1]} · ${kindLabel(context,s.kind)}'),subtitle:Text(hours(s.paidMinutes)),trailing:Text(money(context,payOf(s).gross)))),
     ]);
@@ -752,10 +770,33 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     month=DateTime(selected.year,selected.month);
   });
 
+  bool updatingRules=false;
+  Future<void> refreshRules(bool feedback)async{
+    if(updatingRules)return;
+    updatingRules=true;
+    try{
+      final raw=await downloadFrenchRules();
+      if(!installFrenchRules(raw))throw const FormatException('Outdated catalog');
+      await widget.prefs.setString('shiftora.rulePack',raw);
+      await widget.prefs.setInt('shiftora.rulesChecked',DateTime.now().millisecondsSinceEpoch);
+      if(mounted){setState((){});if(feedback)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Barèmes synchronisés : {0}",[frenchRules.published]))));}
+    }catch(_){if(feedback&&mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Barèmes indisponibles. Références locales conservées."))));}
+    finally{updatingRules=false;}
+  }
+  Future<void> ruleSettings()async{
+    final current=widget.prefs.getBool('shiftora.autoRules')??false;
+    final value=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr(context,"Références France")),content:Text(tr(context,"Catalogue daté du {0}. Mise à jour hebdomadaire via le dépôt public Shiftora, sans envoi de données personnelles. Le catalogue est maintenu manuellement à partir des sources officielles.",[frenchRules.published])),actions:[
+      TextButton(onPressed:()=>Navigator.pop(ctx,!current),child:Text(tr(context,current?"Désactiver les mises à jour":"Activer les mises à jour"))),
+      FilledButton(onPressed:()=>Navigator.pop(ctx,current),child:Text(tr(context,"Vérifier maintenant"))),
+    ]));
+    if(value==null||!mounted)return;
+    await widget.prefs.setBool('shiftora.autoRules',value);
+    if(value||value==current)await refreshRules(true);
+  }
   Future<void> settings()async{
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(ctx)=>PreferencesScreen(
       currencyLocked:loadFailed||shifts.isNotEmpty||contracts.isNotEmpty||activeStart!=null,
-      onWorkDefaults:workSettings,onBackup:backup,onReminders:reminderSettings,
+      onWorkDefaults:workSettings,onBackup:backup,onReminders:reminderSettings,onRules:ruleSettings,
     )));
   }
 
@@ -775,11 +816,12 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   }
 
   Future<void> backup() async {
-    final value=await showModalBottomSheet<String>(
+    final result=await showModalBottomSheet<BackupResult>(
       context:context,isScrollControlled:true,
       builder:(context)=>BackupEditor(data:jsonEncode({'schema':1,'currency':DisplayPreferences.maybeOf(context)?.currency??'EUR','shifts':shifts.map((s)=>s.toJson()).toList(),'contracts':contracts.map((c)=>c.toJson()).toList(),'expenses':expenses.toJson()})),
     );
-    if(!mounted||value==null)return;
+    if(!mounted||result==null)return;
+    final value=result.data;
     try {
       if(value.length>3000000) throw const FormatException('Archive trop volumineuse');
       final obj=jsonDecode(value) as Map;
@@ -801,8 +843,17 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       for(final s in incoming){
         if(!ids.contains(s.id)&&!merged.any((x)=>overlaps(x,s))) {merged.add(s);ids.add(s.id);added++;}
       }
-      if(await persist(merged,nextContracts:mergedContracts,nextExpenses:mergedExpenses)&&mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"{0} relevés importés, les doublons et chevauchements ont été ignorés.",[added]))));
+      final persisted=await persist(merged,nextContracts:mergedContracts,nextExpenses:mergedExpenses);
+      if(result.encrypted){
+        if(persisted){
+          try{final count=await const MethodChannel('shiftora/archive').invokeMethod<int>('commit');
+          if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"{0} photos restaurées",[count??0]))));}
+          catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Relevés restaurés, photos partiellement restaurées ou indisponibles."))));}
+        }else{await const MethodChannel('shiftora/archive').invokeMethod<bool>('discard');}
+      }
+      if(persisted&&mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"{0} relevés importés, les doublons et chevauchements ont été ignorés.",[added]))));
     } catch(_) {
+      if(result.encrypted){try{await const MethodChannel('shiftora/archive').invokeMethod<bool>('discard');}catch(_){}}
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Sauvegarde invalide. Aucune donnée modifiée."))));
     }
   }
@@ -1108,6 +1159,10 @@ class _SettingsEditorState extends State<SettingsEditor>{
     ]),
   ));
 }
+class BackupResult {
+  final String data;final bool encrypted;
+  const BackupResult(this.data,{this.encrypted=false});
+}
 class BackupEditor extends StatefulWidget {
   final String data;
   const BackupEditor({super.key,required this.data});
@@ -1115,14 +1170,38 @@ class BackupEditor extends StatefulWidget {
   State<BackupEditor> createState()=>_BackupEditorState();
 }
 class _BackupEditorState extends State<BackupEditor> {
-  final value=TextEditingController();
+  final value=TextEditingController(),password=TextEditingController(),confirmation=TextEditingController();
+  bool busy=false;
+  String? error;
+  Future<void> secured(bool exporting)async{
+    if(password.text.length<12||password.text.length>256||(exporting&&confirmation.text!=password.text)){
+      setState(()=>error=tr(context,"Mot de passe : 12 caractères minimum, confirmation identique pour exporter."));return;
+    }
+    setState((){busy=true;error=null;});
+    try{
+      final channel=const MethodChannel('shiftora/archive');
+      final args={'password':password.text,if(exporting)'state':widget.data};
+      if(exporting){final ok=await channel.invokeMethod<bool>('export',args);if(ok==true&&mounted)setState(()=>error=tr(context,"Archive chiffrée enregistrée."));}
+      else{final data=await channel.invokeMethod<String>('import',args);if(data!=null&&mounted){Navigator.pop(context,BackupResult(data,encrypted:true));return;}}
+    }catch(_){if(mounted)setState(()=>error=tr(context,"Archive indisponible, trop volumineuse ou mot de passe incorrect."));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
   @override
-  void dispose(){value.dispose();super.dispose();}
+  void dispose(){value.dispose();password.dispose();confirmation.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>SafeArea(child:SingleChildScrollView(
     padding:EdgeInsets.fromLTRB(24,16,24,24+MediaQuery.viewInsetsOf(context).bottom),
     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
       Text(tr(context,"Sauvegarde locale"),style:Theme.of(context).textTheme.headlineSmall),
+      Text(tr(context,"Archive chiffrée : contrats, relevés, frais et photos (24 Mo au maximum). Android 8 ou plus. Conservez votre mot de passe et les originaux.")),
+      TextField(controller:password,obscureText:true,decoration:InputDecoration(labelText:tr(context,"Mot de passe"))),
+      TextField(controller:confirmation,obscureText:true,decoration:InputDecoration(labelText:tr(context,"Confirmer pour exporter"))),
+      FilledButton.icon(onPressed:busy?null:()=>secured(true),icon:const Icon(Icons.lock_outline),label:Text(tr(context,"Exporter archive chiffrée"))),
+      OutlinedButton.icon(onPressed:busy?null:()=>secured(false),icon:const Icon(Icons.file_open),label:Text(tr(context,"Restaurer archive chiffrée"))),
+      if(error!=null)Text(error!),
+      if(busy)const LinearProgressIndicator(),
+      const Divider(),
+
       Text(tr(context,"Copiez vos postes dans un fichier texte privé avant de désinstaller l’application. Le presse-papiers contient vos données personnelles. Les contrats sont inclus. Le pointage en cours et les réglages ne sont pas inclus.")),
       OutlinedButton.icon(onPressed:() async {
         await Clipboard.setData(ClipboardData(text:widget.data));
@@ -1131,7 +1210,7 @@ class _BackupEditorState extends State<BackupEditor> {
       const SizedBox(height:12),
       TextField(controller:value,maxLines:4,decoration:InputDecoration(labelText:tr(context,"Coller une sauvegarde JSON"))),
       const SizedBox(height:8),
-      FilledButton(onPressed:()=>Navigator.pop(context,value.text),child:Text(tr(context,"Importer sans effacer mes postes"))),
+      FilledButton(onPressed:busy?null:()=>Navigator.pop(context,BackupResult(value.text)),child:Text(tr(context,"Importer sans effacer mes postes"))),
     ]),
   ));
 }
@@ -1139,7 +1218,8 @@ class _BackupEditorState extends State<BackupEditor> {
 class PreferencesScreen extends StatelessWidget{
   final bool currencyLocked;
   final VoidCallback onWorkDefaults,onBackup,onReminders;
-  const PreferencesScreen({super.key,required this.currencyLocked,required this.onWorkDefaults,required this.onBackup,required this.onReminders});
+  final VoidCallback? onRules;
+  const PreferencesScreen({super.key,required this.currencyLocked,required this.onWorkDefaults,required this.onBackup,required this.onReminders,this.onRules});
   @override
   Widget build(BuildContext context){
     final p=DisplayPreferences.maybeOf(context)!;
@@ -1176,10 +1256,11 @@ class PreferencesScreen extends StatelessWidget{
       ])),
       heading('Formats régionaux'),
       Card(child:choice<String>('Pays de référence',Icons.public,p.region,[for(final e in regions.entries)(e.key,e.key=='system'?tr(context,'Système'):e.value)],p.setRegion)),
+      if(onRules!=null)Card(child:ListTile(leading:const Icon(Icons.sync),title:Text(tr(context,'Références France')),subtitle:Text(frenchRules.published),onTap:onRules)),
       heading('Données personnelles'),
       Card(child:ListTile(leading:const Icon(Icons.backup_outlined),title:Text(tr(context,'Sauvegarder et restaurer')),trailing:const Icon(Icons.chevron_right),onTap:onBackup)),
       heading('À propos'),
-      Card(child:ListTile(leading:const ShiftoraMark(size:38),title:Text(tr(context,'Version bêta 0.10')),subtitle:Text(tr(context,'Les données sont stockées sur cet appareil.')))),
+      Card(child:ListTile(leading:const ShiftoraMark(size:38),title:Text(tr(context,'Version bêta 0.11')),subtitle:Text(tr(context,'Les données sont stockées sur cet appareil.')))),
     ])));
   }
 }

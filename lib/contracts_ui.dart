@@ -19,7 +19,8 @@ class _ContractEditorState extends State<ContractEditor>{
   late Map<ShiftKind,Slot> slots;
   late List<int> days;
   late List<RateChange> raises;
-  late TextEditingController name,employer,rate,meal,cold,night,percent,cycle,payDay,ocr,ifm,iccp;
+  late TextEditingController name,employer,rate,meal,cold,night,percent,cycle,payDay,ocr,ifm,iccp,sunday,holiday,otFrom,otSecond,otPercent,otSecondPercent,commute;
+  bool frenchHolidays=false;
   late int nightStart,nightEnd,payTime,payOffset;
   bool reading=false;
   int sectionIndex=0;
@@ -37,6 +38,7 @@ class _ContractEditorState extends State<ContractEditor>{
     meal=ctl(amount(c?.meal??0));cold=ctl(amount(c?.coldPerHour??0));night=ctl(amount(c?.nightPerHour??0));
     percent=ctl('${c?.nightPercent??0}');payDay=ctl('${c?.payDay??12}');ocr=ctl('');
     ifm=ctl('${c?.ifmPercent??0}');iccp=ctl('${c?.iccpPercent??0}');
+    sunday=ctl('${c?.sundayPercent??0}');holiday=ctl('${c?.holidayPercent??0}');otFrom=ctl('${c?.overtimeFrom??35}');otSecond=ctl('${c?.overtimeSecond??43}');otPercent=ctl('${c?.overtimePercent??0}');otSecondPercent=ctl('${c?.overtimeSecondPercent??0}');commute=ctl(((c?.commuteMeters??0)/1000).toString());frenchHolidays=c?.frenchHolidays??false;
     cycle=ctl((c?.custom??[ShiftKind.morning,ShiftKind.morning,null]).map((k)=>switch(k){ShiftKind.morning=>'M',ShiftKind.evening=>'S',ShiftKind.night=>'N',ShiftKind.other=>'J',null=>'R'}).join(','));
     nightStart=c?.nightStart??1260;nightEnd=c?.nightEnd??360;payTime=c?.payTime??540;payOffset=c?.payOffset??1;
   }
@@ -46,7 +48,7 @@ class _ContractEditorState extends State<ContractEditor>{
     if(!initializedRegion){initializedRegion=true;if(widget.current==null&&frenchPayroll(context)&&smicReference(start)!=null)rate.text=amount(smicReference(start)!);}
   }
   @override
-  void dispose(){for(final c in [name,employer,rate,meal,cold,night,percent,cycle,payDay,ocr,ifm,iccp]){c.dispose();}super.dispose();}
+  void dispose(){for(final c in [name,employer,rate,meal,cold,night,percent,cycle,payDay,ocr,ifm,iccp,sunday,holiday,otFrom,otSecond,otPercent,otSecondPercent,commute]){c.dispose();}super.dispose();}
   int cents(TextEditingController c){final n=double.tryParse(c.text.trim().replaceAll(',','.'));return n==null||!n.isFinite||n<0||n>10000?-1:(n*100).round();}
   Future<DateTime?> date(DateTime day)=>showDatePicker(context:context,initialDate:day,firstDate:DateTime(2000),lastDate:DateTime(2100,12,31));
   Future<int?> time(int value) async {final t=await showTimePicker(context:context,initialTime:TimeOfDay(hour:value~/60,minute:value%60));return t==null?null:t.hour*60+t.minute;}
@@ -67,11 +69,12 @@ class _ContractEditorState extends State<ContractEditor>{
     r.dispose();
     if(value!=null&&mounted)setState((){raises.removeWhere((x)=>dateKey(x.from)==dateKey(d));raises.add(RateChange(d,value));raises.sort((a,b)=>a.from.compareTo(b.from));});
   }
+  int commuteValue(){final v=double.tryParse(commute.text.replaceAll(",", "."));return v==null||!v.isFinite||v<0||v>2000?-1:(v*1000).round();}
   void save(){
     const keys={'M':ShiftKind.morning,'S':ShiftKind.evening,'N':ShiftKind.night,'J':ShiftKind.other,'R':null};
     final tokens=cycle.text.toUpperCase().split(',').map((x)=>x.trim()).toList();
     if(tokens.any((x)=>!keys.containsKey(x))){setState(()=>error=tr(context,"Cycle : utilisez M,S,N,J,R séparés par des virgules."));return;}
-    final c=WorkContract(id:widget.current?.id??DateTime.now().microsecondsSinceEpoch.toString(),name:name.text.trim(),employer:employer.text.trim(),start:start,end:end,pattern:pattern,rates:[RateChange(start,cents(rate)),...raises],slots:slots,weekdays:days,custom:tokens.map((x)=>keys[x]).toList(),meal:cents(meal),coldPerHour:cents(cold),nightPerHour:cents(night),nightPercent:int.tryParse(percent.text)??-1,nightStart:nightStart,nightEnd:nightEnd,payDay:int.tryParse(payDay.text)??0,payTime:payTime,payOffset:payOffset,ifmPercent:int.tryParse(ifm.text)??-1,iccpPercent:int.tryParse(iccp.text)??-1);
+    final c=WorkContract(id:widget.current?.id??DateTime.now().microsecondsSinceEpoch.toString(),name:name.text.trim(),employer:employer.text.trim(),start:start,end:end,pattern:pattern,rates:[RateChange(start,cents(rate)),...raises],slots:slots,weekdays:days,custom:tokens.map((x)=>keys[x]).toList(),meal:cents(meal),coldPerHour:cents(cold),nightPerHour:cents(night),nightPercent:int.tryParse(percent.text)??-1,nightStart:nightStart,nightEnd:nightEnd,payDay:int.tryParse(payDay.text)??0,payTime:payTime,payOffset:payOffset,ifmPercent:int.tryParse(ifm.text)??-1,iccpPercent:int.tryParse(iccp.text)??-1,sundayPercent:int.tryParse(sunday.text)??-1,holidayPercent:int.tryParse(holiday.text)??-1,overtimeFrom:int.tryParse(otFrom.text)??-1,overtimeSecond:int.tryParse(otSecond.text)??-1,overtimePercent:int.tryParse(otPercent.text)??-1,overtimeSecondPercent:int.tryParse(otSecondPercent.text)??-1,commuteMeters:commuteValue(),frenchHolidays:frenchHolidays);
     if(!c.valid){setState(()=>error=tr(context,"Vérifiez les dates, les taux (dates distinctes dans le contrat), horaires, pauses, cycle et date de paie."));return;}
     Navigator.pop(context,c);
   }
@@ -122,9 +125,19 @@ class _ContractEditorState extends State<ContractEditor>{
     for(final r in raises)ListTile(title:Text('${money(context,r.cents)}/h'),subtitle:Text(tr(context,"À partir du {0}",[displayDate(context,r.from)])),trailing:IconButton(onPressed:()=>setState(()=>raises.remove(r)),icon:const Icon(Icons.delete_outline))),
     OutlinedButton.icon(onPressed:addRate,icon:const Icon(Icons.add),label:Text(tr(context,"Augmentation / nouveau taux daté"))),
     field(meal,tr(context,"Panier repas par poste (€)"),number:true),field(cold,tr(context,"Prime froid par heure (€)"),number:true),field(night,tr(context,"Prime nuit par heure (€)"),number:true),field(percent,tr(context,"Majoration nuit (%)"),number:true),
+    section(tr(context,"Majorations configurables")),
+    field(sunday,tr(context,"Majoration dimanche (%)"),number:true),
+    SwitchListTile(value:frenchHolidays,onChanged:(v)=>setState(()=>frenchHolidays=v),title:Text(tr(context,"Jours fériés nationaux France"))),
+    if(frenchHolidays)field(holiday,tr(context,"Majoration jour férié (%)"),number:true),
+    field(otFrom,tr(context,"Premier seuil hebdomadaire (h)"),number:true),field(otPercent,tr(context,"Première majoration (%)"),number:true),
+    field(otSecond,tr(context,"Second seuil hebdomadaire (h)"),number:true),field(otSecondPercent,tr(context,"Seconde majoration (%)"),number:true),
+    Text(tr(context,"Estimations par contrat et semaine, majorations cumulées. Vérifier la convention.")),
     Row(children:[Expanded(child:OutlinedButton(onPressed:()async{final t=await time(nightStart);if(t!=null&&mounted)setState(()=>nightStart=t);},child:Text(tr(context,"Nuit {0}",[clock(nightStart)])))),Expanded(child:OutlinedButton(onPressed:()async{final t=await time(nightEnd);if(t!=null&&mounted)setState(()=>nightEnd=t);},child:Text(tr(context,"à {0}",[clock(nightEnd)]))))]),
     ],
     if(sectionIndex==3)...[
+    section(tr(context,"Trajet domicile-travail")),field(commute,tr(context,"Distance aller (km)"),number:true),
+    Text(tr(context,"Un aller-retour proposé par jour travaillé, à vérifier.")),
+
     section(tr(context,"Versement attendu")),field(payDay,tr(context,"Jour du mois (1–31)"),number:true),
     DropdownButtonFormField<int>(value:payOffset,items:[DropdownMenuItem(value:0,child:Text(tr(context,"Mois travaillé"))),DropdownMenuItem(value:1,child:Text(tr(context,"Mois suivant")))],onChanged:(v){if(v!=null)setState(()=>payOffset=v);}),
     OutlinedButton(onPressed:()async{final t=await time(payTime);if(t!=null&&mounted)setState(()=>payTime=t);},child:Text(tr(context,"Heure indicative : {0}",[clock(payTime)]))),
@@ -151,4 +164,26 @@ class _PayCountdownState extends State<PayCountdown>{
     String pad(int n)=>n.toString().padLeft(2,'0');
     return Text(tr(context,'{0} j  {1}:{2}:{3}',[d.inDays,pad(d.inHours%24),pad(d.inMinutes%60),pad(d.inSeconds%60)]),style:(widget.compact?Theme.of(context).textTheme.titleMedium:Theme.of(context).textTheme.headlineSmall)?.copyWith(fontWeight:FontWeight.bold));
   });
+}
+
+class PayslipCheck extends StatefulWidget {
+  final Pay estimated;
+  const PayslipCheck({super.key,required this.estimated});
+  @override State<PayslipCheck> createState()=>_PayslipCheckState();
+}
+class _PayslipCheckState extends State<PayslipCheck>{
+  final gross=TextEditingController(),hoursValue=TextEditingController();
+  @override void dispose(){gross.dispose();hoursValue.dispose();super.dispose();}
+  double? parse(String s){final n=double.tryParse(s.replaceAll(',','.'));return n!=null&&n.isFinite&&n>=0&&n<=1000000?n:null;}
+  @override Widget build(BuildContext context){
+    final actual=parse(gross.text),h=parse(hoursValue.text);
+    return AlertDialog(title:Text(tr(context,"Comparer mon bulletin")),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(tr(context,"Brut estimé : {0}",[money(context,widget.estimated.gross)])),
+      TextField(controller:gross,onChanged:(_)=>setState((){}),keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Brut sur le bulletin"))),
+      TextField(controller:hoursValue,onChanged:(_)=>setState((){}),keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(context,"Heures décimales du bulletin"))),
+      if(actual!=null)Text(tr(context,"Écart brut : {0}",[money(context,(actual*100).round()-widget.estimated.gross)])),
+      if(h!=null)Text(tr(context,"Écart heures : {0}",[(h-widget.estimated.minutes/60).toStringAsFixed(2)])),
+      Text(tr(context,"Comparaison indicative, saisir la même période et le même contrat. Les indemnités de fin de mission et retenues peuvent expliquer un écart. Saisie non conservée.")),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:Text(tr(context,"Fermer")))]); 
+  }
 }

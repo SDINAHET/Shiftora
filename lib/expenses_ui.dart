@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'french_rules.dart';
+import 'payroll.dart';
+import 'contract.dart';
 import 'preferences.dart';
 import 'expenses.dart';
 import 'shift.dart';
@@ -11,8 +13,9 @@ import 'shift.dart';
 class ExpensesScreen extends StatefulWidget {
   final List<Shift> shifts;
   final ExpenseLedger initial;
+  final List<WorkContract> contracts;
   final Future<bool> Function(ExpenseLedger) onSave;
-  const ExpensesScreen({super.key,required this.shifts,required this.initial,required this.onSave});
+  const ExpensesScreen({super.key,required this.shifts,required this.initial,this.contracts=const[],required this.onSave});
   @override
   State<ExpensesScreen> createState()=>_ExpensesScreenState();
 }
@@ -53,6 +56,8 @@ class _ExpensesScreenState extends State<ExpensesScreen>{
   @override
   Widget build(BuildContext context){
     final worked=ledger.workedDays(widget.shifts,year);
+    final commute=commuteByEmployer(widget.shifts,widget.contracts,year);
+    final proposedKm=commute.values.fold<int>(0,(a,b)=>a+b)/1000;
     final totals=ledger.totals(widget.shifts,year);
     final visible=worked.where((d)=>DateTime.parse(d).month==month).toList();
     final ref=ledger.reference(year);
@@ -64,10 +69,15 @@ class _ExpensesScreenState extends State<ExpensesScreen>{
         Text('${worked.length} jours réellement travaillés · ${totals.confirmed} validés · ${totals.unresolved} repas sans barème'),
         const Text('Montant indicatif à vérifier. Les postes prévus et les jours non confirmés ne sont pas inclus.'),
       ]))),
-      OutlinedButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(_)=>TaxComparison(year:year,totals:totals,worked:worked.length)),icon:const Icon(Icons.calculate_outlined),label:const Text('Comparer frais réels / 10 %')),
+      OutlinedButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(_)=>TaxComparison(year:year,totals:totals,worked:worked.length,proposedKm:proposedKm)),icon:const Icon(Icons.calculate_outlined),label:const Text('Comparer frais réels / 10 %')),
+      if(commute.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Trajets proposés : ${proposedKm.toStringAsFixed(1)} km'),
+        for(final e in commute.entries)Text('${e.key} : ${(e.value/1000).toStringAsFixed(1)} km'),
+        const Text('À vérifier : aller-retour par jour et site déclaré. Les trajets proposés ne sont pas déduits automatiquement.'),
+      ]))),
       const SizedBox(height:8),
       ListTile(title:const Text('Valeur fiscale du repas à domicile'),subtitle:Text(ref==null?'À renseigner pour cette année':euros(ref)),trailing:const Icon(Icons.edit),onTap:busy?null:reference),
-      const Text('Source : impots.gouv.fr/particulier/frais-de-repas. Barème 2025 intégré (5,45 €). Les autres années doivent être vérifiées et renseignées manuellement.'),
+      const Text('Source : impots.gouv.fr/particulier/frais-de-repas. Références datées : les années absentes doivent être vérifiées et renseignées manuellement.'),
       const SizedBox(height:8),
       DropdownButtonFormField<int>(value:month,items:[for(var m=1;m<=12;m++)DropdownMenuItem(value:m,child:Text(DateFormat.MMMM('fr').format(DateTime(year,m))))],onChanged:(v)=>setState(()=>month=v??month),decoration:const InputDecoration(labelText:'Filtrer le mois')),
       OutlinedButton.icon(onPressed:busy||!visible.any((d)=>!ledger.days.containsKey(d))?null:()=>applyMonth(visible),icon:const Icon(Icons.playlist_add_check),label:const Text('Appliquer les mêmes frais aux jours non saisis')),
@@ -79,7 +89,7 @@ class _ExpensesScreenState extends State<ExpensesScreen>{
         await Clipboard.setData(ClipboardData(text:lines.join('\n')));
         if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Relevé des frais copié.')));
       },icon:const Icon(Icons.copy),label:const Text('Copier le relevé annuel CSV')),
-      const Text('Vérifier les remboursements, la cantine et les justificatifs. Ce module ne calcule pas l’impôt. Le comparateur utilise le barème automobile 2025 si sélectionné.'),
+      const Text('Vérifier les remboursements, la cantine et les justificatifs. Ce module ne calcule pas l’impôt. Le comparateur utilise le barème automobile de l’année disponible si sélectionné.'),
     ])));
   }
 }
@@ -127,8 +137,9 @@ class _DailyExpenseEditorState extends State<DailyExpenseEditor>{
 
 class TaxComparison extends StatefulWidget {
   final int year,worked;
+  final double proposedKm;
   final ExpenseTotals totals;
-  const TaxComparison({super.key,required this.year,required this.totals,required this.worked});
+  const TaxComparison({super.key,required this.year,required this.totals,required this.worked,this.proposedKm=0});
   @override State<TaxComparison> createState()=>_TaxComparisonState();
 }
 class _TaxComparisonState extends State<TaxComparison>{
@@ -142,7 +153,7 @@ class _TaxComparisonState extends State<TaxComparison>{
     final taxable=parseMoney(income.text),reimburse=parseMoney(adjustment.text);
     final km=double.tryParse(distance.text.replaceAll(',','.'));
     final deduction=taxable==null?null:standardDeduction(widget.year,taxable);
-    final standard=deduction??(widget.year==2025?null:parseMoney(manual.text));
+    final standard=deduction??(hasTaxRules(widget.year)?null:parseMoney(manual.text));
     final trip=mileage?(km==null?null:mileageAllowance(widget.year,km,cv,electric:electric)):widget.totals.travel;
     final real=trip==null?null:widget.totals.meals+widget.totals.other+trip;
     final valid=taxable!=null&&reimburse!=null&&standard!=null&&real!=null&&standard<=taxable;
@@ -150,10 +161,11 @@ class _TaxComparisonState extends State<TaxComparison>{
     return AlertDialog(title:Text('Comparateur fiscal – ${widget.year}'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       field(income,'Revenu imposable avant déduction (€)'),
       field(adjustment,'Remboursements à réintégrer (€)'),
-      if(widget.year!=2025)field(manual,'Déduction forfaitaire vérifiée (€)'),
-      SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Barème automobile officiel (2025)'),value:mileage,onChanged:widget.year==2025?(v)=>setState(()=>mileage=v):null),
+      if(!hasTaxRules(widget.year))field(manual,'Déduction forfaitaire vérifiée (€)'),
+      SwitchListTile(contentPadding:EdgeInsets.zero,title:Text('Barème automobile référencé (${widget.year})'),value:mileage,onChanged:hasTaxRules(widget.year)?(v)=>setState(()=>mileage=v):null),
       if(mileage)...[
         field(distance,'Kilomètres professionnels annuels (1 véhicule)'),
+        if(widget.proposedKm>0)TextButton(onPressed:()=>setState(()=>distance.text=widget.proposedKm.toStringAsFixed(1)),child:Text('Reprendre ${widget.proposedKm.toStringAsFixed(1)} km proposés')),
         Text('${widget.worked} jours travaillés : vérifier les trajets effectifs. Limite habituelle de 40 km aller sauf justification.'),
         DropdownButtonFormField<int>(value:cv,items:[for(final n in [3,4,5,6,7])DropdownMenuItem(value:n,child:Text(n==3?'3 CV ou moins':n==7?'7 CV ou plus':'$n CV'))],onChanged:(v)=>setState(()=>cv=v??5)),
         CheckboxListTile(contentPadding:EdgeInsets.zero,title:const Text('Véhicule électrique'),value:electric,onChanged:(v)=>setState(()=>electric=v??false)),
@@ -192,7 +204,7 @@ class _ReceiptPhotosState extends State<ReceiptPhotos>{
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text('Justificatifs · ${formatDateForRegion(DateTime.parse(widget.day),"FR")}')),body:ListView(padding:const EdgeInsets.all(16),children:[
     FilledButton.icon(onPressed:busy?null:()=>act('import'),icon:const Icon(Icons.add_photo_alternate_outlined),label:const Text('Importer une photo de ticket')),
-    const Text('Photos conservées dans le stockage privé Android. Pas de calcul automatique ni inclusion dans la sauvegarde actuelle. Conservez les originaux.'),
+    const Text('Photos conservées dans le stockage privé Android. Incluses dans l’archive chiffrée Android, dans la limite de taille. Conservez les originaux.'),
     if(error!=null)Text(error!),
     for(final path in files)Card(child:Column(children:[
       Image.file(File(path),height:220,width:double.infinity,fit:BoxFit.contain,cacheWidth:800,errorBuilder:(_,__,___)=>const Text('Image illisible')),

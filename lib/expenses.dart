@@ -1,9 +1,10 @@
 import 'shift.dart';
+import 'french_rules.dart';
 
 enum MealMode { none, receipt, noCanteenNoReceipt, canteenCap, manual }
 
 /// All money in cents. A tax year without a verified reference needs explicit input.
-int? homeMealReference(int year) => year==2025?545:null;
+int? homeMealReference(int year) => mealRule(year);
 int? parseMoney(String text){
   final n=double.tryParse(text.trim().replaceAll(',','.'));
   return n==null||!n.isFinite||n<0||n>100000?(null):(n*100).round();

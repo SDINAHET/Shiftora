@@ -3,7 +3,7 @@ on:
   push:
     branches:
       - main
-      - 'feat/android-beta-v0.10-navigation'
+      - 'feat/android-beta-v0.11-consolidation'
   pull_request:
   workflow_dispatch:
 permissions:
@@ -47,6 +47,7 @@ jobs:
       - name: Configure local Android OCR
         run: |
           cp tools/MainActivity.kt "$(find android/app/src/main/kotlin -name MainActivity.kt -print -quit)"
+          cp tools/SecureArchive.kt "$(dirname "$(find android/app/src/main/kotlin -name MainActivity.kt -print -quit)")/"
           cp tools/ShiftoraWidget.kt "$(dirname "$(find android/app/src/main/kotlin -name MainActivity.kt -print -quit)")/"
           mkdir -p android/app/src/main/res/layout android/app/src/main/res/xml
           cp tools/shiftora_widget.xml android/app/src/main/res/layout/
@@ -54,7 +55,7 @@ jobs:
           python3 - <<'PYCODE'
           from pathlib import Path
           p=Path('android/app/src/main/AndroidManifest.xml')
-          s=p.read_text().replace('<application','<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <application',1)
+          s=p.read_text().replace('<application','<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <application',1)
           receivers='<receiver android:name=".ShiftoraWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/shiftora_widget_info"/></receiver><receiver android:name=".ShiftoraReminder" android:exported="false"/><receiver android:name=".ShiftoraBoot" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>'
           p.write_text(s.replace('</application>',receivers+'</application>'))
           PYCODE
@@ -87,6 +88,27 @@ jobs:
           print(summary)
           Path('coverage-summary.txt').write_text(summary+'\n')
           PYCODE
+      - name: Native archive cryptography smoke test
+        run: |
+          if command -v kotlinc >/dev/null; then
+            kotlinc tools/SecureArchive.kt tools/ArchiveSmoke.kt -include-runtime -d "$RUNNER_TEMP/archive-test.jar"
+            java -jar "$RUNNER_TEMP/archive-test.jar"
+          else
+            echo "::warning::Kotlin CLI unavailable; Android build still verifies native compilation."
+          fi
+      - name: Install optional persistent test keystore
+        env:
+          SHIFTORA_DEBUG_KEYSTORE_B64: ${{ secrets.SHIFTORA_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$SHIFTORA_DEBUG_KEYSTORE_B64" ]; then
+            umask 077
+            mkdir -p "$HOME/.android"
+            printf '%s' "$SHIFTORA_DEBUG_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+            echo "Persistent test signing enabled"
+          else
+            echo "::warning::No persistent test keystore configured; debug signature may change."
+          fi
       - name: Build debug APK (no release signing)
         run: flutter build apk --debug --target-platform android-arm64
       - name: Verify APK signature
@@ -95,13 +117,13 @@ jobs:
           "$SIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-debug.apk
       - name: Prepare test artifact
         run: |
-          cp build/app/outputs/flutter-apk/app-debug.apk shiftora-v0.10.0-arm64-debug.apk
-          sha256sum shiftora-v0.10.0-arm64-debug.apk > SHA256SUMS.txt
+          cp build/app/outputs/flutter-apk/app-debug.apk shiftora-v0.11.0-arm64-debug.apk
+          sha256sum shiftora-v0.11.0-arm64-debug.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: shiftora-v0.10.0-arm64-debug-apk
+          name: shiftora-v0.11.0-arm64-debug-apk
           path: |
-            shiftora-v0.10.0-arm64-debug.apk
+            shiftora-v0.11.0-arm64-debug.apk
             SHA256SUMS.txt
             coverage-summary.txt
             coverage/lcov.info

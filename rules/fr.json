@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "published": "2026-12-27",
+  "smicUntil": "2027-01-01",
+  "smic": {"2024-11-01": 1188, "2026-01-01": 1202, "2026-06-01": 1231, "2026-12-01": 1251},
+  "tax": {"2025": {"minimum": 50900, "maximum": 1455500, "meal": 545, "mileage": [[0.529,0.316,1065,0.370],[0.606,0.340,1330,0.407],[0.636,0.357,1395,0.427],[0.665,0.374,1457,0.447],[0.697,0.394,1515,0.470]]}},
+  "sources": ["https://www.service-public.gouv.fr/particuliers/actualites/A17008", "https://simulateur-ir-ifi.impots.gouv.fr/calcul_impot/2026/aides/frais.htm", "https://www.impots.gouv.fr/particulier/frais-de-transport", "https://www.impots.gouv.fr/particulier/frais-de-repas"]
+}
