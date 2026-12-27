@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:padding="16dp" android:background="#163D42">
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Shiftora" android:textColor="#B9F6EB" android:textSize="14sp" android:textStyle="bold"/>
+<TextView android:id="@+id/widget_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" android:textColor="#FFFFFF" android:textSize="20sp" android:maxLines="2"/>
+</LinearLayout>

@@ -12,6 +12,8 @@ import 'preferences.dart';
 import 'contract.dart';
 import 'contracts_ui.dart';
 import 'brand.dart';
+import 'expenses.dart';
+import 'expenses_ui.dart';
 
 const brand = Color(0xff24675e);
 
@@ -114,6 +116,10 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   int get weekStart=>DisplayPreferences.maybeOf(context)?.weekStart??1;
   late List<Shift> shifts;
   List<WorkContract> contracts=[];
+  ExpenseLedger expenses=const ExpenseLedger();
+  String? incomeContract;
+  bool reminders=false;
+  int reminderMinutes=30;
   DateTime selected = DateTime.now();
   DateTime month = DateTime(DateTime.now().year, DateTime.now().month);
   int page = 0;
@@ -137,6 +143,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       shifts = (state['shifts'] as List).map((e) => Shift.fromJson(Map<String, dynamic>.from(e as Map))).toList();
       contracts=(state['contracts'] as List? ?? []).map((e)=>WorkContract.fromJson(Map<String,dynamic>.from(e as Map))).toList();
       if(contracts.any((c)=>!c.valid)) throw const FormatException('Contrat invalide');
+      expenses=ExpenseLedger.fromJson(Map<String,dynamic>.from(state['expenses'] as Map? ?? {}));
       final active = state['activeStart'] as String?;
       activeStart = active == null ? null : DateTime.parse(active).toLocal();
     } catch (_) {
@@ -150,6 +157,9 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       if(rate is int && rate>=0 && rate<=1000000) defaultRate=rate;
       if(pause is int && pause>=0 && pause<480) defaultPause=pause;
     } catch(_) { /* Use safe defaults if only preferences are invalid. */ }
+    reminders=widget.prefs.getBool('shiftora.reminders')??false;
+    reminderMinutes=(widget.prefs.getInt('shiftora.reminderMinutes')??30).clamp(5,120).toInt();
+    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&!loadFailed)unawaited(syncNative());});
     ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && activeStart != null && page == 2) setState(() {});
     });
@@ -164,10 +174,10 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if(state==AppLifecycleState.resumed && mounted) setState((){});
+    if(state==AppLifecycleState.resumed && mounted){setState((){});if(!loadFailed)unawaited(syncNative());}
   }
 
-  Future<bool> persist(List<Shift> next, {DateTime? clockStart, bool changeClock = false, List<WorkContract>? nextContracts}) async {
+  Future<bool> persist(List<Shift> next, {DateTime? clockStart, bool changeClock = false, List<WorkContract>? nextContracts, ExpenseLedger? nextExpenses}) async {
     if (saving || loadFailed) return false;
     setState(() => saving = true);
     final nextClock = changeClock ? clockStart : activeStart;
@@ -176,9 +186,11 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         'shifts': next.map((e) => e.toJson()).toList(),
         'activeStart': nextClock?.toUtc().toIso8601String(),
         'contracts': (nextContracts??contracts).map((c)=>c.toJson()).toList(),
+        'expenses': (nextExpenses??expenses).toJson(),
       }));
       if (!success) throw StateError('Storage failure');
-      if (mounted) setState(() { shifts = next; activeStart = nextClock; contracts=nextContracts??contracts; });
+      if (mounted) setState(() { shifts = next; activeStart = nextClock; contracts=nextContracts??contracts; expenses=nextExpenses??expenses; });
+      if(mounted)unawaited(syncNative());
       return true;
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(context,"Impossible de sauvegarder. Réessayez."))));
@@ -188,6 +200,27 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     }
   }
 
+  Future<void> syncNative()async{
+    try{
+      final now=DateTime.now();
+      final times=shifts.where((s)=>!s.recorded&&shiftStart(s).isAfter(now)).map((s)=>shiftStart(s).millisecondsSinceEpoch).toSet().toList()..sort();
+      await const MethodChannel('shiftora/schedule').invokeMethod<bool>('sync',{'times':times.take(366).toList(),'enabled':reminders,'minutes':reminderMinutes});
+    }catch(_){/* Non-Android platforms still retain the planning locally. */}
+  }
+  Future<void> reminderSettings()async{
+    var enabled=reminders; var minutes=reminderMinutes;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>AlertDialog(title:Text(tr(context,"Rappels de poste")),content:Column(mainAxisSize:MainAxisSize.min,children:[
+      SwitchListTile(title:Text(tr(context,"Activer les rappels")),value:enabled,onChanged:(v)=>update(()=>enabled=v)),
+      DropdownButtonFormField<int>(value:[5,15,30,60,120].contains(minutes)?minutes:30,items:[for(final n in [5,15,30,60,120])DropdownMenuItem(value:n,child:Text('$n min'))],onChanged:(v)=>update(()=>minutes=v??30)),
+      Text(tr(context,"Les rappels Android sont approximatifs et dépendent des autorisations et de la batterie.")),
+    ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr(context,"Annuler"))),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr(context,"Enregistrer")))])));
+    if(ok!=true||!mounted)return;
+    await widget.prefs.setBool('shiftora.reminders',enabled);await widget.prefs.setInt('shiftora.reminderMinutes',minutes);
+    if(!mounted)return;
+    setState((){reminders=enabled;reminderMinutes=minutes;});
+    if(enabled){try{await const MethodChannel('shiftora/schedule').invokeMethod<bool>('permission');}catch(_){}}
+    await syncNative();
+  }
   List<Shift> onDay(DateTime d) => shifts.where((s) => dateKey(s.day) == dateKey(d)).toList()..sort((a,b) => a.start.compareTo(b.start));
   List<Shift> get inMonth => shifts.where((s) => s.day.year == month.year && s.day.month == month.month).toList();
 
@@ -434,8 +467,24 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
     ]);
   }
 
+  Future<void> exportPdf(List<Shift> entries)async{
+    final lines=<String>[tr(context,"Relevé mensuel"),'${months[month.month-1]} ${month.year} · ${showRecorded?tr(context,"Réel"):tr(context,"Prévu")}',tr(context,"Brut estimé"),money(context,total(entries).gross),tr(context,"Panier repas"),money(context,total(entries).meal),'',for(final s in entries)'${dateKey(s.day)}  ${clock(s.start)}–${clock(s.end)}  ${hours(s.paidMinutes)}  ${money(context,payOf(s).gross)}  ${contractOf(s)?.employer??""}'];
+    try{
+      final ok=await const MethodChannel('shiftora/export').invokeMethod<bool>('pdf',{'name':'Shiftora-${month.year}-${month.month}.pdf','lines':lines});
+      if(ok==true&&mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"PDF enregistré"))));
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Export PDF indisponible"))));}
+  }
+  void openExpenses(){
+    Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ExpensesScreen(shifts:List.unmodifiable(shifts),initial:expenses,onSave:(next)=>persist(shifts,nextExpenses:next))));
+  }
+  Future<void> annualCalendar()async{
+    final year=await showDialog<int>(context:context,builder:(_)=>AnnualCalendarDialog(year:month.year,shifts:shifts));
+    if(year!=null&&mounted)setState((){month=DateTime(year~/100,year%100);selected=month;weekView=false;});
+  }
   Widget incomePage() {
-    final entries = inMonth.where((s)=>s.recorded == showRecorded).toList();
+    final entries = inMonth.where((s)=>s.recorded == showRecorded&&(incomeContract==null||s.contractId==incomeContract)).toList();
+    final selectedPay=total(entries);
+
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
         IconButton(onPressed:()=>moveMonth(-1),icon:const Icon(Icons.chevron_left),tooltip:tr(context,"Mois précédent")),
@@ -448,8 +497,13 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
         onSelectionChanged:(v)=>setState(()=>showRecorded=v.first),
       ),
       const SizedBox(height:8),salaryCard(month),
-      const SizedBox(height:8),summary(recorded:showRecorded),
-      payDetails(total(entries)),
+      if(contracts.isNotEmpty)DropdownButtonFormField<String>(value:incomeContract??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,"Filtrer par contrat")),items:[DropdownMenuItem(value:'',child:Text(tr(context,"Tous les contrats"))),for(final c in contracts)DropdownMenuItem(value:c.id,child:Text('${c.employer} · ${c.name}',overflow:TextOverflow.ellipsis))],onChanged:(v)=>setState(()=>incomeContract=v==''?null:v)),
+      const SizedBox(height:8),
+      Row(children:[Expanded(child:metric(tr(context,"Heures"),hours(selectedPay.minutes),Icons.schedule)),const SizedBox(width:8),Expanded(child:metric(tr(context,"Brut estimé"),money(context,selectedPay.gross),Icons.payments_outlined))]),
+      payDetails(selectedPay),
+      for(final c in contracts.where((c)=>incomeContract==null&&entries.any((s)=>s.contractId==c.id)))ListTile(dense:true,title:Text(c.employer),subtitle:Text(c.name),trailing:Text(money(context,total(entries.where((s)=>s.contractId==c.id)).gross))),
+      if((DisplayPreferences.maybeOf(context)?.currency??'EUR')=='EUR')OutlinedButton.icon(onPressed:saving||loadFailed?null:openExpenses,icon:const Icon(Icons.receipt_long),label:Text(tr(context,"Frais réels · France"))),
+      OutlinedButton.icon(onPressed:entries.isEmpty?null:()=>exportPdf(entries),icon:const Icon(Icons.picture_as_pdf_outlined),label:Text(tr(context,"Exporter le relevé PDF"))),
       OutlinedButton.icon(onPressed:entries.isEmpty?null:() async {
         await Clipboard.setData(ClipboardData(text:payCsv(entries)));
         if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"CSV copié dans le presse-papiers."))));
@@ -674,7 +728,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Future<void> settings()async{
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(ctx)=>PreferencesScreen(
       currencyLocked:loadFailed||shifts.isNotEmpty||contracts.isNotEmpty||activeStart!=null,
-      onWorkDefaults:workSettings,onBackup:backup,
+      onWorkDefaults:workSettings,onBackup:backup,onReminders:reminderSettings,
     )));
   }
 
@@ -696,7 +750,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
   Future<void> backup() async {
     final value=await showModalBottomSheet<String>(
       context:context,isScrollControlled:true,
-      builder:(context)=>BackupEditor(data:jsonEncode({'schema':1,'currency':DisplayPreferences.maybeOf(context)?.currency??'EUR','shifts':shifts.map((s)=>s.toJson()).toList(),'contracts':contracts.map((c)=>c.toJson()).toList()})),
+      builder:(context)=>BackupEditor(data:jsonEncode({'schema':1,'currency':DisplayPreferences.maybeOf(context)?.currency??'EUR','shifts':shifts.map((s)=>s.toJson()).toList(),'contracts':contracts.map((c)=>c.toJson()).toList(),'expenses':expenses.toJson()})),
     );
     if(!mounted||value==null)return;
     try {
@@ -713,12 +767,14 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
       if(importedContracts.any((c)=>!c.valid)) throw const FormatException('Contrat invalide');
       final mergedContracts=[...contracts];
       for(final c in importedContracts){if(!mergedContracts.any((x)=>x.id==c.id))mergedContracts.add(c);}
+      final incomingExpenses=ExpenseLedger.fromJson(Map<String,dynamic>.from(obj['expenses'] as Map? ?? {}));
+      final mergedExpenses=ExpenseLedger(days:{...incomingExpenses.days,...expenses.days},references:{...incomingExpenses.references,...expenses.references});
       var added=0;
       final ids=shifts.map((s)=>s.id).toSet();
       for(final s in incoming){
         if(!ids.contains(s.id)&&!merged.any((x)=>overlaps(x,s))) {merged.add(s);ids.add(s.id);added++;}
       }
-      if(await persist(merged,nextContracts:mergedContracts)&&mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"{0} relevés importés, les doublons et chevauchements ont été ignorés.",[added]))));
+      if(await persist(merged,nextContracts:mergedContracts,nextExpenses:mergedExpenses)&&mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"{0} relevés importés, les doublons et chevauchements ont été ignorés.",[added]))));
     } catch(_) {
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,"Sauvegarde invalide. Aucune donnée modifiée."))));
     }
@@ -763,6 +819,7 @@ class _CalendarScreenState extends State<CalendarScreen> with WidgetsBindingObse
           selected:{weekView},onSelectionChanged:(v)=>setState(()=>weekView=v.first),
         ),
         const SizedBox(height:8),
+        Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(onPressed:annualCalendar,icon:const Icon(Icons.calendar_view_month),label:Text(tr(context,"Vue annuelle")))),
         GestureDetector(onHorizontalDragEnd:(details){final speed=details.primaryVelocity??0;if(speed.abs()<120)return;final step=speed<0?1:-1;if(weekView)shiftWeek(step);else{moveMonth(step);}},
           child:AnimatedSwitcher(duration:motionEnabled(context)?const Duration(milliseconds:180):Duration.zero,
             child:KeyedSubtree(key:ValueKey(weekView?'week-${dateKey(selected)}':'month-${month.year}-${month.month}'),child:weekView?weekCalendar():calendar()))),
@@ -813,7 +870,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
   late int start, end;
   late TextEditingController pause, rate, meal;
   String? contractId;
-  bool overrideRate=false,mealEligible=true,coldEligible=true;
+  bool overrideRate=false,mealEligible=true,coldEligible=true,contractChoiceMade=false;
   WorkContract? get contract=>widget.contracts.where((c)=>c.id==contractId).firstOrNull;
   void syncRate(){if(contract!=null&&!overrideRate)rate.text=(contract!.rateOn(day)/100).toStringAsFixed(2);}
   void applyKind(ShiftKind value){
@@ -828,7 +885,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
     start=slot.start;end=slot.end;pause.text='${slot.pause}';
   }
   void chooseContract(String? id){
-    contractId=id;overrideRate=false;syncRate();
+    contractId=id;contractChoiceMade=true;overrideRate=false;syncRate();
     final amount=contract?.meal??widget.defaultMeal;
     meal.text=(amount/100).toStringAsFixed(2);mealEligible=amount>0;
     if(contract!=null&&!widget.clocking)applyKind(kind);
@@ -844,6 +901,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
     rate=TextEditingController(text: ((s?.rateCents ?? widget.defaultRate)/100).toStringAsFixed(2));
     contractId=s?.contractId;overrideRate=s?.rateOverride??false;mealEligible=s?.mealEligible??true;coldEligible=s?.coldEligible??true;
     final active=widget.contracts.where((c)=>c.covers(day)).toList();
+    contractChoiceMade=s!=null&&!widget.clocking||active.length<=1;
     if(contractId==null&&(s==null||widget.clocking)&&active.length==1)contractId=active.first.id;
     if(contract?.covers(day)!=true)contractId=null;syncRate();
     final amount=s?.mealCents??contract?.meal??((s==null||widget.clocking)?widget.defaultMeal:0);
@@ -865,10 +923,11 @@ class _ShiftEditorState extends State<ShiftEditor> {
     final limit=recorded?DateUtils.dateOnly(DateTime.now()):DateTime(2100,12,31);
     final initial=day.isAfter(limit)?limit:day;
     final picked=await showDatePicker(context:context,initialDate:initial,firstDate:DateTime(2000),lastDate:limit);
-    if(picked!=null&&mounted)setState((){day=picked;if(contract?.covers(day)!=true)contractId=null;syncRate();});
+    if(picked!=null&&mounted)setState((){day=picked;if(contract?.covers(day)!=true){contractId=null;contractChoiceMade=widget.contracts.where((c)=>c.covers(day)).length<=1;}syncRate();});
   }
 
   void save() {
+    if(!contractChoiceMade&&widget.contracts.where((c)=>c.covers(day)).length>1){setState(()=>error=tr(context,"Choisissez le contrat de ce poste."));return;}
     final p=int.tryParse(pause.text);
     final r=double.tryParse(rate.text.replaceAll(',','.'));
     final m=mealEligible?double.tryParse(meal.text.replaceAll(',','.')):0.0;
@@ -911,7 +970,7 @@ class _ShiftEditorState extends State<ShiftEditor> {
       const SizedBox(height:8),
       TextField(controller:pause,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(context,"Pause non rémunérée (min)"))),
       if(widget.contracts.isNotEmpty)...[
-        DropdownButtonFormField<String>(value:contractId??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,"Contrat")),items:[DropdownMenuItem(value:'',child:Text(tr(context,"Sans contrat"))),for(final c in widget.contracts.where((c)=>c.covers(day)))DropdownMenuItem(value:c.id,child:Text(c.name))],onChanged:(v)=>setState(()=>chooseContract(v==''?null:v))),
+        DropdownButtonFormField<String>(value:contractChoiceMade?(contractId??''):null,isExpanded:true,decoration:InputDecoration(labelText:tr(context,"Contrat")),items:[DropdownMenuItem(value:'',child:Text(tr(context,"Sans contrat"))),for(final c in widget.contracts.where((c)=>c.covers(day)))DropdownMenuItem(value:c.id,child:Text('${c.employer} · ${c.name}',overflow:TextOverflow.ellipsis))],onChanged:(v)=>setState(()=>chooseContract(v==''?null:v))),
         if(contract!=null)...[
           if(!widget.clocking)OutlinedButton(onPressed:()=>setState((){kind=kindOn(contract!,day)??kind;final slot=contract!.slots[kind]!;start=slot.start;end=slot.end;pause.text='${slot.pause}';}),child:Text(tr(context,"Reprendre les horaires du contrat"))),
           SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,"Taux exceptionnel pour ce poste")),value:overrideRate,onChanged:(v)=>setState((){overrideRate=v;syncRate();})),
@@ -1046,8 +1105,8 @@ class _BackupEditorState extends State<BackupEditor> {
 
 class PreferencesScreen extends StatelessWidget{
   final bool currencyLocked;
-  final VoidCallback onWorkDefaults,onBackup;
-  const PreferencesScreen({super.key,required this.currencyLocked,required this.onWorkDefaults,required this.onBackup});
+  final VoidCallback onWorkDefaults,onBackup,onReminders;
+  const PreferencesScreen({super.key,required this.currencyLocked,required this.onWorkDefaults,required this.onBackup,required this.onReminders});
   @override
   Widget build(BuildContext context){
     final p=DisplayPreferences.maybeOf(context)!;
@@ -1077,6 +1136,7 @@ class PreferencesScreen extends StatelessWidget{
         choice<int>('Début de semaine',Icons.calendar_view_week,p.weekStart,[(1,tr(context,'Lundi')),(7,tr(context,'Dimanche'))],p.setWeekStart),
         const Divider(height:1,indent:54),
         ListTile(leading:const Icon(Icons.schedule),title:Text(tr(context,'Réglages de travail')),trailing:const Icon(Icons.chevron_right),onTap:onWorkDefaults),
+        ListTile(leading:const Icon(Icons.notifications_outlined),title:Text(tr(context,'Rappels de poste')),trailing:const Icon(Icons.chevron_right),onTap:onReminders),
         const Divider(height:1,indent:54),
         choice<String>('Devise',Icons.payments_outlined,p.currency,[for(final c in currencies)(c,c)],currencyLocked?null:p.setCurrency),
         Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:Text(tr(context,currencyLocked?'Devise définie avant le premier contrat ou relevé.':'Les montants ne sont pas convertis.'),style:Theme.of(context).textTheme.bodySmall)),
@@ -1084,7 +1144,29 @@ class PreferencesScreen extends StatelessWidget{
       heading('Données personnelles'),
       Card(child:ListTile(leading:const Icon(Icons.backup_outlined),title:Text(tr(context,'Sauvegarder et restaurer')),trailing:const Icon(Icons.chevron_right),onTap:onBackup)),
       heading('À propos'),
-      Card(child:ListTile(leading:const ShiftoraMark(size:38),title:Text(tr(context,'Version bêta 0.8')),subtitle:Text(tr(context,'Les données sont stockées sur cet appareil.')))),
+      Card(child:ListTile(leading:const ShiftoraMark(size:38),title:Text(tr(context,'Version bêta 0.9')),subtitle:Text(tr(context,'Les données sont stockées sur cet appareil.')))),
     ])));
+  }
+}
+
+
+class AnnualCalendarDialog extends StatefulWidget {
+  final int year;
+  final List<Shift> shifts;
+  const AnnualCalendarDialog({super.key,required this.year,required this.shifts});
+  @override State<AnnualCalendarDialog> createState()=>_AnnualCalendarDialogState();
+}
+class _AnnualCalendarDialogState extends State<AnnualCalendarDialog>{
+  late int year=widget.year;
+  @override Widget build(BuildContext context){
+    final locale=Localizations.localeOf(context).languageCode;
+    return AlertDialog(title:Row(children:[IconButton(onPressed:year<=2000?null:()=>setState(()=>year--),icon:const Icon(Icons.chevron_left)),Expanded(child:Text('$year',textAlign:TextAlign.center)),IconButton(onPressed:year>=2100?null:()=>setState(()=>year++),icon:const Icon(Icons.chevron_right))]),
+      content:SizedBox(width:340,child:GridView.count(shrinkWrap:true,crossAxisCount:3,childAspectRatio:1.13,mainAxisSpacing:5,crossAxisSpacing:5,children:[
+        for(var m=1;m<=12;m++)Builder(builder:(context){
+          final entries=widget.shifts.where((s)=>s.day.year==year&&s.day.month==m).toList();
+          final days={for(final s in entries.where((s)=>s.recorded))dateKey(s.day)}.length;
+          return OutlinedButton(onPressed:()=>Navigator.pop(context,year*100+m),style:OutlinedButton.styleFrom(padding:const EdgeInsets.all(4)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(DateFormat.MMM(locale).format(DateTime(year,m)),maxLines:1),Text('$days / ${entries.where((s)=>!s.recorded).length}',style:Theme.of(context).textTheme.labelSmall)]));
+        })
+      ])),actions:[Text(tr(context,"Jours réels / postes prévus")),TextButton(onPressed:()=>Navigator.pop(context),child:Text(tr(context,"Fermer")))]);
   }
 }

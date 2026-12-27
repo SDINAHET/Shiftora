@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.PdfDocument
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.ParcelFileDescriptor
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,10 +22,39 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
+    private var pdfReply: MethodChannel.Result? = null
+    private var pdfLines: List<String> = emptyList()
     private val worker = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shiftora/schedule").setMethodCallHandler { call,result ->
+            when(call.method) {
+                "sync" -> {
+                    val times=call.argument<List<Number>>("times")?.map { it.toLong() } ?: emptyList()
+                    ShiftoraSchedule.sync(this,times,call.argument<Boolean>("enabled") ?: false,call.argument<Int>("minutes") ?: 30)
+                    result.success(true)
+                }
+                "permission" -> {
+                    if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),905)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shiftora/export").setMethodCallHandler { call, result ->
+            if (call.method != "pdf") { result.notImplemented(); return@setMethodCallHandler }
+            if (pdfReply != null) { result.error("busy","Export en cours",null); return@setMethodCallHandler }
+            pdfLines = call.argument<List<String>>("lines")?.take(10000) ?: emptyList()
+            pdfReply = result
+            try {
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/pdf"
+                    putExtra(Intent.EXTRA_TITLE,call.argument<String>("name") ?: "Shiftora.pdf")
+                },904)
+            } catch (e: Exception) { pdfReply = null; result.error("picker","Export indisponible",null) }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shiftora/contract").setMethodCallHandler { call, result ->
             if (call.method != "readContract") { result.notImplemented(); return@setMethodCallHandler }
             if (pending != null) { result.error("busy", "Lecture en cours", null); return@setMethodCallHandler }
@@ -40,6 +72,40 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 904) {
+            val reply = pdfReply ?: return
+            val lines = pdfLines
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) { pdfReply = null; pdfLines = emptyList(); reply.success(false); return }
+            worker.execute {
+                try {
+                    val doc = PdfDocument()
+                    try {
+                        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
+                        val wrapped = mutableListOf<String>()
+                        for (line in lines) {
+                            if (line.isEmpty()) { wrapped.add(""); continue }
+                            var remaining = line
+                            while (remaining.isNotEmpty()) {
+                                val n = paint.breakText(remaining,true,500f,null).coerceAtLeast(1)
+                                wrapped.add(remaining.substring(0,n))
+                                remaining = remaining.substring(n)
+                            }
+                        }
+                        for ((index, chunk) in wrapped.ifEmpty { listOf("") }.chunked(47).withIndex()) {
+                            val page = doc.startPage(PdfDocument.PageInfo.Builder(595,842,index+1).create())
+                            page.canvas.drawText("Shiftora",42f,42f,paint)
+                            chunk.forEachIndexed { i,line -> page.canvas.drawText(line,42f,66f+i*15f,paint) }
+                            page.canvas.drawText("${index+1}",530f,810f,paint)
+                            doc.finishPage(page)
+                        }
+                        contentResolver.openOutputStream(uri,"w")!!.use { doc.writeTo(it) }
+                    } finally { doc.close() }
+                    runOnUiThread { pdfReply = null; pdfLines = emptyList(); reply.success(true) }
+                } catch (_: Exception) { runOnUiThread { pdfReply = null; pdfLines = emptyList(); reply.error("write","Export impossible",null) } }
+            }
+            return
+        }
         if (requestCode != 903) return
         val reply = pending ?: return
         val uri = data?.data

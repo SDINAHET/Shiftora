@@ -3,7 +3,7 @@ on:
   push:
     branches:
       - main
-      - 'feat/android-beta-v0.8-shifts'
+      - 'feat/android-beta-v0.9-work'
   pull_request:
   workflow_dispatch:
 permissions:
@@ -47,6 +47,17 @@ jobs:
       - name: Configure local Android OCR
         run: |
           cp tools/MainActivity.kt "$(find android/app/src/main/kotlin -name MainActivity.kt -print -quit)"
+          cp tools/ShiftoraWidget.kt "$(dirname "$(find android/app/src/main/kotlin -name MainActivity.kt -print -quit)")/"
+          mkdir -p android/app/src/main/res/layout android/app/src/main/res/xml
+          cp tools/shiftora_widget.xml android/app/src/main/res/layout/
+          cp tools/shiftora_widget_info.xml android/app/src/main/res/xml/
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text().replace('<application','<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <application',1)
+          receivers='<receiver android:name=".ShiftoraWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/shiftora_widget_info"/></receiver><receiver android:name=".ShiftoraReminder" android:exported="false"/><receiver android:name=".ShiftoraBoot" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>'
+          p.write_text(s.replace('</application>',receivers+'</application>'))
+          PYCODE
           python3 - <<'PYCODE'
           from pathlib import Path
           p=Path('android/app/build.gradle.kts')
@@ -84,13 +95,13 @@ jobs:
           "$SIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-debug.apk
       - name: Prepare test artifact
         run: |
-          cp build/app/outputs/flutter-apk/app-debug.apk shiftora-v0.8.0-arm64-debug.apk
-          sha256sum shiftora-v0.8.0-arm64-debug.apk > SHA256SUMS.txt
+          cp build/app/outputs/flutter-apk/app-debug.apk shiftora-v0.9.0-arm64-debug.apk
+          sha256sum shiftora-v0.9.0-arm64-debug.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: shiftora-v0.8.0-arm64-debug-apk
+          name: shiftora-v0.9.0-arm64-debug-apk
           path: |
-            shiftora-v0.8.0-arm64-debug.apk
+            shiftora-v0.9.0-arm64-debug.apk
             SHA256SUMS.txt
             coverage-summary.txt
             coverage/lcov.info

@@ -131,7 +131,7 @@ List<Shift> forecastShifts(List<Shift> all,DateTime month){
   final entries=all.where((s)=>s.day.year==month.year&&s.day.month==month.month).toList();
   final actual=entries.where((s)=>s.recorded).toList();
   // Any real entry for an overlapping planned time substitutes that planned shift.
-  return [...actual,...entries.where((s)=>!s.recorded&&!actual.any((a)=>shiftStart(s).isBefore(shiftEnd(a))&&shiftStart(a).isBefore(shiftEnd(s))))];
+  return [...actual,...entries.where((s)=>!s.recorded&&!actual.any((a)=>a.contractId==s.contractId&&shiftStart(s).isBefore(shiftEnd(a))&&shiftStart(a).isBefore(shiftEnd(s))))];
 }
 /// Only a labelled hourly rate is prefilled; OCR is never a source of truth.
 int? parseHourlyRate(String text){

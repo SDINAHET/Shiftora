@@ -5,6 +5,19 @@ import 'i18n_extra.dart';
 const languageNames=<String,String>{'fr':'Français','en':'English','es':'Español','de':'Deutsch','it':'Italiano','pt':'Português','nl':'Nederlands','pl':'Polski','ro':'Română','sv':'Svenska','da':'Dansk','fi':'Suomi','nb':'Norsk bokmål','cs':'Čeština','tr':'Türkçe','uk':'Українська','ru':'Русский','ar':'العربية','zh':'简体中文','ja':'日本語'};
 
 const translations = <String,List<String>>{
+  "Les rappels Android sont approximatifs et dépendent des autorisations et de la batterie.":["Android reminders are approximate and depend on permissions and battery settings.", "Los recordatorios de Android son aproximados y dependen de permisos y batería."],
+  "Activer les rappels":["Enable reminders", "Activar recordatorios"],
+  "Rappels de poste":["Shift reminders", "Recordatorios de turno"],
+  "Choisissez le contrat de ce poste.":["Select a contract for this shift.", "Elige el contrato de este turno."],
+  "Jours réels / postes prévus":["Actual days / planned shifts", "Días reales / turnos previstos"],
+  "Vue annuelle":["Year view", "Vista anual"],
+  "Export PDF indisponible":["PDF export unavailable", "Exportación PDF no disponible"],
+  "PDF enregistré":["PDF saved", "PDF guardado"],
+  "Relevé mensuel":["Monthly report", "Informe mensual"],
+  "Exporter le relevé PDF":["Export PDF report", "Exportar informe PDF"],
+  "Frais réels · France":["Actual expenses · France", "Gastos reales · Francia"],
+  "Tous les contrats":["All contracts", "Todos los contratos"],
+  "Filtrer par contrat":["Filter by contract", "Filtrar por contrato"],
   "Montant du panier (€)":["Meal allowance amount (€)","Importe del plus de comida (€)"],
   "17 langues bêta : certains textes restent en anglais.":["17 beta languages: some text remains in English.","17 idiomas beta: algunos textos permanecen en inglés."],
   '{0} j  {1}:{2}:{3}':['{0} d  {1}:{2}:{3}','{0} d  {1}:{2}:{3}'],
@@ -236,7 +249,7 @@ const translations = <String,List<String>>{
   "Données personnelles":["Personal data","Datos personales"],
   "Sauvegarder et restaurer":["Backup and restore","Copia y restauración"],
   "À propos":["About","Acerca de"],
-  "Version bêta 0.8":["Beta version 0.8","Versión beta 0.8"],
+  "Version bêta 0.9":["Beta version 0.9","Versión beta 0.9"],
   "Les données sont stockées sur cet appareil.":["Data is stored on this device.","Los datos se guardan en este dispositivo."],
   "Semaine en cours":["Current week","Semana actual"],
   "Postes prévus":["Planned shifts","Turnos previstos"],
